@@ -52,7 +52,7 @@ Convenzione: ✅ verificato · 🔶 riportato da terzi · ⚠️ ipotesi · ❓ 
 - Documentazione Microsoft (`MicrosoftDocs/windows-driver-docs`, `microsoft/Windows-driver-samples`) e header pubblici BDA (mingw-w64)
 
 ## Licenza
-**Da decidere prima di scrivere codice.** Raccomandazione: GPL-2.0, perché la logica deriva da codice Linux GPL (vedi [RISKS.md](RISKS.md) §3). I firmware **non** sono inclusi in questo repository.
+Il codice è marcato **GPL-2.0-only** (scelta provvisoria, da confermare dal proprietario del progetto), perché la logica deriva da codice Linux GPL (vedi [RISKS.md](RISKS.md) §3). Il firmware DiB0700 è incluso con la sua licenza ISC ([firmware/README.md](firmware/README.md)); il firmware MN88472 **non** è incluso.
 
 ## Regole di sviluppo
 1. Ogni passo hardware viene prima validato in user mode (WinUSB), poi portato nel kernel.
