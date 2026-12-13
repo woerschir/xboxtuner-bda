@@ -1,0 +1,75 @@
+# ROADMAP.md — Fasi, milestone, dipendenze e test
+
+Principio guida: **validare ogni ipotesi in user mode prima di scrivere codice kernel**. Nessun driver sperimentale viene mai installato automaticamente.
+
+## Fase 0 — Ricognizione sul dispositivo reale (nessun codice nuovo)
+**Obiettivo:** chiudere le lacune ❓ che non richiedono sviluppo.
+1. Su Windows, **senza installare alcun driver**: collegare il dispositivo e annotare Hardware ID, Compatible ID e stato in Gestione dispositivi.
+2. Dump completo dei descrittori con **USBView** (WDK/Windows-driver-samples, sola lettura): configurazioni, interfacce, alt setting, endpoint (`bEndpointAddress`, `bmAttributes`, `wMaxPacketSize`, `bInterval`), stringhe.
+3. Verificare se il pacchetto driver Hauppauge per "Digital TV Tuner for Xbox One" dichiara `USB\VID_045E&PID_02D5` nel suo INF. **Leggere l'INF senza installarlo.** Se sì, il progetto va ripensato (vedi RISKS.md §4.7).
+4. (Consigliato) Su Linux con il driver upstream o [THOR]: catturare con `usbmon`/Wireshark una sessione completa (inserimento, firmware, scan DVB-T, sintonizzazione DVB-T2, streaming) come **traccia di riferimento**. Abilitare `dvb_usb_dib0700 debug=15`.
+**Milestone M0:** HARDWARE.md §6 e USB_PROTOCOL.md §7 aggiornati con dati reali.
+
+## Fase 1 — Banco di prova user-mode (WinUSB)
+**Dipendenze:** M0. **Rischio di sistema:** basso (driver Microsoft firmato, associazione manuale e reversibile).
+1. Nucleo `core/` in C portabile + `hal_winusb`.
+2. Passi incrementali, ognuno verificato:
+   1. `GET_VERSION` a freddo (atteso: errore) → download firmware → `GET_VERSION` (registrare la `ramversion`)
+   2. GPIO6 / GPIO10
+   3. I²C: lettura ID MN88472 (`0x1C:0xFF == 0x02`) e TDA18250 (`0x60:0x00..0x02`)
+   4. Init MN88472 con firmware (parità OK) e init/calibrazione TDA18250 (IRQ 0x82, 0x81)
+   5. Sintonizzazione DVB-T su un multiplex noto; lock
+   6. `ENABLE_VIDEO` + lettura bulk EP 0x82, salvataggio `.ts`; verifica con un analizzatore TS (es. `tsduck`/`tsanalyze`): sync byte, continuity counter, PAT/PMT
+   7. DVB-T2 (con PLP), poi DVB-C (opzionale)
+3. Confronto byte-per-byte delle sequenze I²C con la traccia Linux della fase 0.
+**Milestone M1:** file `.ts` riproducibile in VLC da DVB-T **e** DVB-T2, ottenuto su Windows.
+
+## Fase 2 — Spike architetturale kernel
+**Dipendenze:** M1 (parziale: almeno fino al passo 1.2.3).
+1. Ambiente: VM o PC dedicato, test-signing, KDNET, Driver Verifier.
+2. Minidriver AVStream "vuoto" con un filtro BDA fittizio (riferimento: concetti di `avshws` e della documentazione BDA).
+3. Verificare l'opzione **C** (KMDF miniport mode + `WdfUsbTargetDevice` sotto AVStream): selezione della configurazione, control transfer, continuous reader. Se fallisce o è fragile, ripiegare sull'opzione **B** (URB WDM).
+4. Verificare la proprietà PLP nel `bdamedia.h` del WDK installato.
+**Milestone M2:** decisione documentata (ADR) su B o C; il driver si carica e si scarica pulito sotto Driver Verifier.
+
+## Fase 3 — Driver kernel: controllo del dispositivo
+**Dipendenze:** M2.
+1. Integrare `core/` con `hal_kernel`.
+2. Start device: firmware bridge, GPIO, probe chip; stop/remove/surprise removal.
+3. Interfaccia di debug temporanea (IOCTL privata o property set privato) per tuning e stato, testabile con un tool.
+**Milestone M3:** sintonizzazione e lock DVB-T comandati dal driver kernel.
+
+## Fase 4 — Driver kernel: BDA completo
+**Dipendenze:** M3.
+1. Filtro tuner (nodi, proprietà, change sync) e filtro di cattura (pin TS, processo AVStream).
+2. Streaming continuo, gestione degli errori della pipe.
+3. Statistiche di segnale.
+4. Test con **GraphStudioNext** (grafo manuale), poi con il Microsoft DVB-T Network Provider.
+**Milestone M4:** un grafo DirectShow BDA standard riproduce un canale DVB-T.
+
+## Fase 5 — DVB-T2 e compatibilità applicazioni
+**Dipendenze:** M4.
+1. Strategia T/T2 (BDA_DESIGN.md §5), PLP.
+2. Test con **DVBViewer**, **ProgDVB**, **MediaPortal**: scansione, cambio canale, registrazione lunga (≥ 2 h), EPG.
+**Milestone M5:** scansione e visione stabile DVB-T e DVB-T2 in almeno due applicazioni.
+
+## Fase 6 — Robustezza e rilascio
+1. Power management (standby/resume, selective suspend), hot-plug ripetuto, più dispositivi contemporaneamente (⚠️ opzionale).
+2. Driver Verifier esteso, test HLK applicabili (⚠️ quali test BDA HLK siano ancora disponibili va verificato).
+3. Decisione su firma e distribuzione, revisione legale (licenza GPL, firmware).
+**Milestone M6:** release candidate documentata.
+
+## Procedure di test (trasversali)
+| Livello | Test |
+|---|---|
+| Unità (`core/`) | parser firmware (checksum, 1610 record, indirizzo esteso), codifica dei comandi USB (vettori attesi da USB_PROTOCOL.md), calcoli NCO IF / PLL TDA18250 confrontati con l'implementazione Linux |
+| Integrazione user-mode | sequenze I²C confrontate con la traccia Linux; lock; analisi TS |
+| Kernel | Driver Verifier (standard + I/O verification), stress di plug/unplug, cambio canale in loop |
+| Applicazioni | matrice applicazione × standard × operazione (scan, zap, rec, EPG) |
+| Prestazioni | bitrate reale vs atteso, pacchetti persi (continuity counter), CPU |
+
+## Diagramma delle dipendenze
+```
+F0 ─► F1 ─┬─► F2 ─► F3 ─► F4 ─► F5 ─► F6
+          └────────(il nucleo core/ validato in F1 alimenta F3)
+```

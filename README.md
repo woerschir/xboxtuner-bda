@@ -1,0 +1,48 @@
+# xboxtuner-bda
+
+Driver **BDA open-source per Windows** (in progetto) per lo **Xbox One Digital TV Tuner** (USB `045E:02D5`), ottenuto portando la logica del driver Linux `dvb-usb-dib0700` + `mn88472` + `tda18250`.
+
+> Progetto **non ufficiale**, non affiliato con Microsoft, Hauppauge, Panasonic, NXP o DiBcom. "Xbox" è un marchio di Microsoft.
+
+## Obiettivo
+Permettere ad applicazioni BDA (DVBViewer, ProgDVB, MediaPortal e al grafo BDA standard di DirectShow) di rilevare il dispositivo, sintonizzare frequenze di TV digitale terrestre e ricevere il Transport Stream MPEG-2.
+
+## Stato attuale: **fase di indagine (nessun codice)**
+
+| Area | Stato |
+|---|---|
+| Analisi driver Linux (upstream + fork thor2002ro) | ✅ completata |
+| Identificazione hardware | ✅ dal codice (DiB0700 + MN88472 + TDA18250); ❓ descrittore USB reale da acquisire |
+| Protocollo USB | ✅ ricostruito dal codice; ❓ alcuni comportamenti da misurare |
+| Architettura Windows | ✅ proposta (AVStream BDA + nucleo portabile, banco di prova WinUSB) |
+| Implementazione | ⛔ non iniziata (in attesa di revisione dell'analisi) |
+| DVB-T | supportato dal codice Linux |
+| DVB-T2 | supportato dal codice Linux, con problemi riportati sul campo; in BDA è il punto più incerto |
+| DVB-C | supportato dal codice Linux; fuori dall'ambito iniziale |
+
+## Documenti
+| File | Contenuto |
+|---|---|
+| [HARDWARE.md](HARDWARE.md) | Componenti confermati, indirizzi I²C, cristalli, firmware |
+| [USB_PROTOCOL.md](USB_PROTOCOL.md) | Endpoint, comandi vendor, I²C tunnelizzato, firmware, streaming |
+| [LINUX_DRIVER_ANALYSIS.md](LINUX_DRIVER_ANALYSIS.md) | File e funzioni Linux, sequenza completa dall'inserimento alla ricezione |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Architettura hardware e valutazione delle architetture Windows |
+| [BDA_DESIGN.md](BDA_DESIGN.md) | Topologia BDA, moduli, flussi, DVB-T2 |
+| [ROADMAP.md](ROADMAP.md) | Fasi, milestone, test |
+| [RISKS.md](RISKS.md) | Rischi tecnici, licenze, informazioni mancanti |
+
+Convenzione: ✅ verificato · 🔶 riportato da terzi · ⚠️ ipotesi · ❓ sconosciuto.
+
+## Fonti analizzate
+- Linux upstream `torvalds/linux` @ `e1a93c19183` — `drivers/media/usb/dvb-usb/`, `drivers/media/dvb-frontends/mn88472*`, `drivers/media/tuners/tda18250*`, `include/media/dvb-usb-ids.h`
+- `thor2002ro/linux-dvb-drivers-fixes` @ `f4bd80ea8b8` — copie corrette dei moduli e firmware con hash SHA-256
+- Documentazione Microsoft (`MicrosoftDocs/windows-driver-docs`, `microsoft/Windows-driver-samples`) e header pubblici BDA (mingw-w64)
+
+## Licenza
+**Da decidere prima di scrivere codice.** Raccomandazione: GPL-2.0, perché la logica deriva da codice Linux GPL (vedi [RISKS.md](RISKS.md) §3). I firmware **non** sono inclusi in questo repository.
+
+## Regole di sviluppo
+1. Nessuna implementazione prima della revisione dell'analisi.
+2. Nessun comando USB o specifica hardware inventati: ogni elemento deve rimandare a una fonte o a una misura.
+3. Separare fatti verificati e ipotesi.
+4. Nessuna installazione automatica di driver kernel sperimentali.
