@@ -23,6 +23,7 @@ Principio guida: **validare ogni ipotesi in user mode prima di scrivere codice k
    6. `ENABLE_VIDEO` + lettura bulk EP 0x82, salvataggio `.ts`; verifica con un analizzatore TS (es. `tsduck`/`tsanalyze`): sync byte, continuity counter, PAT/PMT
    7. DVB-T2 (con PLP), poi DVB-C (opzionale)
 3. Confronto byte-per-byte delle sequenze I²C con la traccia Linux della fase 0.
+**Stato (13 dic 2026):** scritto `tools/xbtprobe` per i passi 2.1–2.3 (fino all'identificazione dei chip). Test unitari del nucleo superati; da eseguire sull'hardware reale.
 **Milestone M1:** file `.ts` riproducibile in VLC da DVB-T **e** DVB-T2, ottenuto su Windows.
 
 ## Fase 2 — Spike architetturale kernel
