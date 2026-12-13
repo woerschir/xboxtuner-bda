@@ -12,9 +12,45 @@ Tutti i comandi descritti qui sono **ricavati dal driver Linux**. Non sono stati
 | EP0 | Control | IN/OUT | Tutti i comandi vendor (GPIO, I²C, versione, streaming) | ✅ `dib0700_core.c` |
 | `0x01` | Bulk | OUT | Download firmware e `JUMPRAM` (solo a dispositivo "freddo") | ✅ `dib0700_download_firmware()` / `dib0700_jumpram()` usano `usb_sndbulkpipe(udev, 0x01)` |
 | `0x82` | Bulk | IN | Transport Stream MPEG-2 | ✅ `DIB0700_DEFAULT_STREAMING_CONFIG(0x82)` nella voce Xbox |
-| EP 1 IN | Bulk o Interrupt | IN | Telecomando (non usato su Xbox) | ✅ `dib0700_rc_setup()` (riga 807) lo apre se `fw_version >= 0x10200` e l'interfaccia ha ≥2 endpoint. Per Xbox non c'è `rc_dev`, quindi i dati vengono scartati. 🔶 Wiki LinuxTV: "no remote controller support" |
+| `0x81` | Bulk (✅ misurato) | IN | Telecomando (non usato su Xbox) | ✅ `dib0700_rc_setup()` (riga 807) lo apre se `fw_version >= 0x10200` e l'interfaccia ha ≥2 endpoint. Per Xbox non c'è `rc_dev`, quindi i dati vengono scartati. 🔶 Wiki LinuxTV: "no remote controller support" |
 
-❓ Numero di interfacce, alternate setting e `wMaxPacketSize` reali: **non presenti nel codice**. Il driver Linux usa `cur_altsetting` dell'interfaccia sondata. Serve un dump del descrittore (primo esperimento, vedi ROADMAP.md).
+### 1.1 Descrittori misurati sul dispositivo reale (Fase 0, 13 dic 2026)
+
+Fonte: `tools/xboxtuner-probe.ps1` su Windows build 26H2, dispositivo **senza driver** (stato "freddo", firmware ROM). Descrittori letti dall'hub, come fa USBView.
+
+**Device descriptor** (raw `12 01 00 02 00 00 00 40 5E 04 D5 02 10 01 01 02 03 01`):
+
+| Campo | Valore |
+|---|---|
+| bcdUSB | 2.00 |
+| bDeviceClass / SubClass / Protocol | 00 / 00 / 00 (classe definita a livello di interfaccia) |
+| bMaxPacketSize0 | 64 |
+| idVendor / idProduct / bcdDevice | 045E / 02D5 / 0110 |
+| iManufacturer / iProduct / iSerial | 1 / 2 / 3 (prodotto: "Xbox USB Tuner"; seriale presente, non riportato qui) |
+| bNumConfigurations | 1 |
+| Velocità di connessione | **High-Speed (480 Mb/s)** |
+
+**Configuration descriptor** (wTotalLength = 46, raw `09 02 2E 00 01 01 00 A0 FA` + interfaccia + 4 endpoint):
+
+| Elemento | Valore |
+|---|---|
+| bNumInterfaces | **1** (dispositivo non composito: non c'è `usbccgp`, il driver si associa al dispositivo intero) |
+| bConfigurationValue | 1 |
+| bmAttributes | 0xA0 (alimentato dal bus, remote wakeup supportato) |
+| MaxPower | 500 mA |
+| Interfaccia 0, alt 0 | Classe **FF** (vendor-specific), SubClass 00, Protocol 00, 4 endpoint, nessuna altra alternate setting |
+
+| Endpoint | Tipo | wMaxPacketSize | Uso secondo il driver Linux | Stato |
+|---|---|---|---|---|
+| `0x01` OUT | Bulk | 512 | download firmware + `JUMPRAM` | ✅ coerente con `dib0700_download_firmware()` |
+| `0x81` IN | Bulk | 512 | telecomando: `dib0700_rc_setup()` usa `endpoint[1]` (indice 1 dell'array = `0x81`) e una pipe bulk sul numero 1 | ✅ coerente; non usato per Xbox |
+| `0x82` IN | Bulk | 512 | **Transport Stream** | ✅ coerente con `DIB0700_DEFAULT_STREAMING_CONFIG(0x82)` |
+| `0x83` IN | Bulk | 512 | non usato per Xbox | ⚠️ ipotesi: secondo canale TS del DiB0700 (`dib0700_streaming_ctrl()` associa gli endpoint 2 e 3 ai canali 0 e 1 sui dispositivi a doppio adattatore) |
+
+Altre osservazioni:
+- ⚠️ La richiesta della lista delle lingue (stringa 0), delle stringhe 1 e 2 e del *device qualifier* ha restituito errore (`ERROR_GEN_FAILURE`, Win32 31); la stringa 3 (seriale) invece è stata letta. Windows legge comunque "Xbox USB Tuner" durante l'enumerazione. Ipotesi: il ROM del bridge gestisce in modo limitato alcune richieste di descrittore. È irrilevante per il driver, ma conviene non dipendere da queste letture.
+- ⚠️ Questi descrittori sono quelli del firmware **ROM**. Dato che dopo il caricamento del firmware RAM il dispositivo non si ri-enumera (`no_reconnect`), Windows continuerà a usare questi descrittori. Da confermare nella Fase 1.
+- Nella misura il tuner era collegato tramite un **hub Genesys Logic `05E3:0610`** e non direttamente alla porta del controller xHCI. Dato l'assorbimento dichiarato di 500 mA, nei test di streaming conviene provare anche il collegamento diretto o un hub alimentato.
 
 ## 2. Formato generale dei comandi vendor su EP0
 
@@ -172,7 +208,7 @@ Dettagli dei passi 6–10 in LINUX_DRIVER_ANALYSIS.md.
 
 ## 7. Lacune da colmare sperimentalmente
 
-1. ❓ Descrittore USB completo (vedi HARDWARE.md §6).
+1. ✅ Descrittore USB completo: risolto nella Fase 0 (§1.1).
 2. ❓ Comportamento di `GET_VERSION` a freddo (STALL o timeout).
 3. ❓ Valore effettivo di `fw_version` dopo il caricamento della 1.20.
 4. ❓ Segnalazione degli errori/NAK I²C da parte del firmware.

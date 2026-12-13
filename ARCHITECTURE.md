@@ -115,7 +115,7 @@ Dettagli in [BDA_DESIGN.md](BDA_DESIGN.md).
    ├── Capture filter: pin TS, processo AVStream alimentato dal lettore bulk EP 0x82
    └── core/ + hal_kernel (USB)
  ──────────────────────────────────────────────────────────────────────────────────────────
- usbhub3/usbccgp? (❓ dipende dal numero di interfacce del dispositivo)
+ usbhub3 (✅ misurato: una sola interfaccia vendor, quindi niente usbccgp; il driver si associa al dispositivo intero)
 ```
 
 ## 5. Vincoli trasversali

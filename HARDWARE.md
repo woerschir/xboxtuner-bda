@@ -17,7 +17,11 @@
 | Vendor ID | `0x045E` (Microsoft) | ✅ | [UP] `include/media/dvb-usb-ids.h`: `USB_VID_MICROSOFT 0x045e` |
 | Product ID | `0x02D5` | ✅ | [UP] `include/media/dvb-usb-ids.h`: `USB_PID_MICROSOFT_XBOX_ONE_TUNER 0x02d5` |
 | Nome nel driver | "Microsoft Xbox One Digital TV Tuner" | ✅ | [UP] `dib0700_devices.c` (tabella `dib0700_devices[]`, ultima voce) |
-| Stringa iProduct | "Xbox USB Tuner" | 🔶 | post forum tvheadend con `lsusb -v` (non letto direttamente: host non raggiungibile da questo ambiente) |
+| Stringa iProduct | "Xbox USB Tuner" | ✅ | misura Fase 0 (Windows `BusReportedDeviceDesc`, 13 dic 2026) |
+| bcdDevice / bcdUSB | `0x0110` / `0x0200` | ✅ | misura Fase 0 (descrittore del dispositivo) |
+| Hardware ID Windows | `USB\VID_045E&PID_02D5&REV_0110`, `USB\VID_045E&PID_02D5` | ✅ | misura Fase 0 |
+| Compatible ID Windows | `USB\COMPAT_VID_045E&Class_FF&SubClass_00&Prot_00`, …, `USB\Class_FF` | ✅ | misura Fase 0 |
+| Driver Windows senza intervento | nessuno (Problem Code 28 = driver non installato) | ✅ | misura Fase 0 su Windows build 26H2 |
 | PID dopo il caricamento firmware | invariato (nessuna ri-enumerazione) | ✅ | [UP] `DIB0700_DEFAULT_DEVICE_PROPERTIES`: `.no_reconnect = 1` |
 | Velocità USB richiesta | High-Speed (USB 2.0) obbligatoria | ✅ | [UP] `dvb-usb-init.c:dvb_usb_adapter_init()` rifiuta FULL speed se l'adattatore non ha PID filter; la voce Xbox non dichiara `DVB_USB_ADAP_HAS_PID_FILTER` |
 
@@ -112,7 +116,7 @@ Analisi strutturale del firmware DiB0700 (eseguita in questa indagine, script Py
 
 ## 6. Informazioni mancanti
 
-1. ❓ Descrittore USB completo (configurazioni, interfacce, alternate setting, `wMaxPacketSize`, `bInterval`). Il driver Linux usa EP `0x01` OUT bulk, EP `0x82` IN bulk e, opzionalmente, l'endpoint 1 IN per il telecomando. Un post sul forum tvheadend (🔶) mostra EP `0x01` bulk con 512 byte. **Serve un dump `lsusb -v` o USBView sul dispositivo reale.**
+1. ✅ **Risolto (Fase 0)**: descrittore USB completo, vedi USB_PROTOCOL.md §1.1.
 2. ❓ Versione effettiva del firmware RAM riportata da `REQUEST_GET_VERSION` (influenza `SET_USB_XFER_LEN`, vedi USB_PROTOCOL.md).
 3. ❓ Variante esatta del tuner (A/B, master/slave).
 4. ❓ Presenza di altri componenti sulla PCB (EEPROM, LNA, alimentazione) e loro ruolo. Il driver usa `bus_mode=1` ("frontend bus"), il che implica l'esistenza di un bus "eeprom" (`bus_mode=0`) mai usato per questo dispositivo.

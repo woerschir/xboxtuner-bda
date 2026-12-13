@@ -14,7 +14,8 @@ Permettere ad applicazioni BDA (DVBViewer, ProgDVB, MediaPortal e al grafo BDA s
 | Area | Stato |
 |---|---|
 | Analisi driver Linux (upstream + fork thor2002ro) | ✅ completata |
-| Identificazione hardware | ✅ dal codice (DiB0700 + MN88472 + TDA18250); ❓ descrittore USB reale da acquisire |
+| Identificazione hardware | ✅ dal codice (DiB0700 + MN88472 + TDA18250) |
+| Fase 0 (misure sul dispositivo reale, sola lettura) | ✅ completata: 1 interfaccia vendor, endpoint bulk 0x01/0x81/0x82/0x83, High-Speed, nessun driver Windows presente |
 | Protocollo USB | ✅ ricostruito dal codice; ❓ alcuni comportamenti da misurare |
 | Architettura Windows | ✅ proposta (AVStream BDA + nucleo portabile, banco di prova WinUSB) |
 | Implementazione | ⛔ non iniziata (in attesa di revisione dell'analisi) |

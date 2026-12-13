@@ -9,6 +9,7 @@ Principio guida: **validare ogni ipotesi in user mode prima di scrivere codice k
 3. Confermare che il dispositivo in prova sia il tuner Microsoft `045E:02D5` e **non** il prodotto Hauppauge "Digital TV Tuner for Xbox One", che è un dispositivo diverso e fuori ambito (HARDWARE.md §4.1).
 4. (Consigliato) Su Linux con il driver upstream o [THOR]: catturare con `usbmon`/Wireshark una sessione completa (inserimento, firmware, scan DVB-T, sintonizzazione DVB-T2, streaming) come **traccia di riferimento**. Abilitare `dvb_usb_dib0700 debug=15`.
 **Milestone M0:** HARDWARE.md §6 e USB_PROTOCOL.md §7 aggiornati con dati reali.
+**Stato M0 (13 dic 2026):** ✅ punti 1–3 completati con `tools/xboxtuner-probe.ps1` (descrittori in USB_PROTOCOL.md §1.1). Il punto 4 (traccia di riferimento da Linux) è facoltativo e ancora da fare.
 
 ## Fase 1 — Banco di prova user-mode (WinUSB)
 **Dipendenze:** M0. **Rischio di sistema:** basso (driver Microsoft firmato, associazione manuale e reversibile).

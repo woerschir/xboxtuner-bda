@@ -6,7 +6,7 @@ Ogni rischio ha probabilità (P) e impatto (I) su una scala Bassa/Media/Alta, pi
 
 | # | Rischio | P | I | Dettagli | Mitigazione |
 |---|---|---|---|---|---|
-| T1 | **Descrittore USB diverso da quanto presunto** (interfacce, alt setting, endpoint) | M | M | Il codice Linux usa EP 0x01/0x82 ma non documenta il descrittore completo | Primo esperimento: dump USBView/`lsusb -v` (ROADMAP fase 0) |
+| T1 | ~~Descrittore USB diverso da quanto presunto~~ | — | — | **Chiuso (Fase 0)**: descrittore misurato, coerente con il driver Linux (USB_PROTOCOL.md §1.1) | — |
 | T2 | **Stato freddo/caldo** e comportamento di `GET_VERSION` a freddo diversi su Windows | M | M | Linux usa "≤0 byte = freddo" | Misurarlo nel banco di prova WinUSB |
 | T3 | **Errori I²C silenziosi** (NAK non segnalati dal firmware) | M | A | Bug analogo documentato da [THOR] su un altro bridge; tuning apparentemente riuscito ma senza TS | Rilettura dei registri critici; controllo delle lunghezze; confronto con trace Linux |
 | T4 | **DVB-T2 instabile** | A | A | 🔶 Wiki LinuxTV: problemi in Germania; [THOR] corregge PLP e falsi lock | Basarsi su [THOR]; test sul campo con multiplex T2 reali; prima DVB-T |
