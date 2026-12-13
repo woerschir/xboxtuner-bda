@@ -86,7 +86,16 @@ GPIO usati dal dispositivo Xbox ([UP] `dib0700_devices.c:xbox_one_attach()`, val
 | DVB-T | ✅ sì | Banda 5/6/7/8 MHz nel demod; il tuner ha tabelle per 6/7/8 MHz (5 MHz finisce nella tabella "≤6 MHz") |
 | DVB-T2 | ✅ sì nel codice (`SYS_DVBT2`, PLP ID al registro 0x32 del banco 2) | 🔶 Wiki LinuxTV: *"several reports that the driver in kernel 4.16 does not work very well for DVB-T2 reception in Germany"*; funziona in UK e Finlandia. [THOR] corregge la selezione PLP e i falsi lock. **Da validare sul campo.** |
 | DVB-C (Annex A) | ✅ sì nel codice | Il prodotto è commercializzato per DVB-T/T2/C (🔶) |
-| ATSC | ❌ no | Il MN88472 non lo supporta. ⚠️ Il modello USA "Digital TV Tuner for Xbox One" (ATSC, venduto da Hauppauge) è probabilmente hardware diverso; non è coperto da questo progetto. |
+| ATSC | ❌ no | Il MN88472 non lo supporta. |
+
+### 4.1 Distinzione importante: questo NON è il prodotto Hauppauge
+
+Questo progetto riguarda **solo** il dispositivo a marchio **Microsoft** "Xbox One Digital TV Tuner", USB **`045E:02D5`** (DiB0700 + MN88472 + TDA18250, DVB-T/T2/C). È l'unico dispositivo supportato dalla voce `xbox_one_attach()` del driver Linux.
+
+Il **"Digital TV Tuner for Xbox One" venduto da Hauppauge** (es. il modello ATSC per gli USA) è un **prodotto diverso**:
+- non va confuso con 045E:02D5 né trattato come lo stesso hardware rimarchiato;
+- i driver e il software Hauppauge (WinTV) **non sono un riferimento** per questo progetto e non vanno usati come fonte;
+- ❓ i suoi ID USB e il suo chipset non sono stati analizzati qui e non vanno dati per scontati.
 
 ## 5. Firmware
 

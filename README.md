@@ -3,6 +3,8 @@
 Driver **BDA open-source per Windows** (in progetto) per lo **Xbox One Digital TV Tuner** (USB `045E:02D5`), ottenuto portando la logica del driver Linux `dvb-usb-dib0700` + `mn88472` + `tda18250`.
 
 > Progetto **non ufficiale**, non affiliato con Microsoft, Hauppauge, Panasonic, NXP o DiBcom. "Xbox" è un marchio di Microsoft.
+>
+> **Ambito:** solo il tuner a marchio Microsoft `045E:02D5`. Il "Digital TV Tuner for Xbox One" di **Hauppauge** è un prodotto diverso e **non** è oggetto di questo progetto (vedi [HARDWARE.md](HARDWARE.md) §4.1).
 
 ## Obiettivo
 Permettere ad applicazioni BDA (DVBViewer, ProgDVB, MediaPortal e al grafo BDA standard di DirectShow) di rilevare il dispositivo, sintonizzare frequenze di TV digitale terrestre e ricevere il Transport Stream MPEG-2.

@@ -63,4 +63,4 @@ Ogni rischio ha probabilità (P) e impatto (I) su una scala Bassa/Media/Alta, pi
 4. Segnalazione degli errori I²C da parte del firmware del bridge.
 5. Definizione ufficiale della proprietà PLP nel WDK.
 6. Requisiti BDA specifici di DVBViewer/ProgDVB/MediaPortal per DVB-T2.
-7. Esistenza di un driver Windows ufficiale per 045E:02D5: 🔶 fonti di forum dicono che Microsoft **non** ha mai rilasciato driver Windows per questo modello, e Hauppauge offre driver per il proprio prodotto "Digital TV Tuner for Xbox One". ❓ Non è verificato se il driver Hauppauge riconosca 045E:02D5. **Verificarlo prima di investire nello sviluppo kernel (ROADMAP fase 0).**
+7. Esistenza di un driver Windows ufficiale per 045E:02D5: 🔶 fonti di forum dicono che Microsoft **non** ha mai rilasciato driver Windows per questo modello. Il prodotto Hauppauge "Digital TV Tuner for Xbox One" è un **dispositivo diverso** (vedi HARDWARE.md §4.1): i suoi driver non riguardano questo progetto.

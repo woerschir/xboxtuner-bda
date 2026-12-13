@@ -6,7 +6,7 @@ Principio guida: **validare ogni ipotesi in user mode prima di scrivere codice k
 **Obiettivo:** chiudere le lacune ❓ che non richiedono sviluppo.
 1. Su Windows, **senza installare alcun driver**: collegare il dispositivo e annotare Hardware ID, Compatible ID e stato in Gestione dispositivi.
 2. Dump completo dei descrittori con **USBView** (WDK/Windows-driver-samples, sola lettura): configurazioni, interfacce, alt setting, endpoint (`bEndpointAddress`, `bmAttributes`, `wMaxPacketSize`, `bInterval`), stringhe.
-3. Verificare se il pacchetto driver Hauppauge per "Digital TV Tuner for Xbox One" dichiara `USB\VID_045E&PID_02D5` nel suo INF. **Leggere l'INF senza installarlo.** Se sì, il progetto va ripensato (vedi RISKS.md §4.7).
+3. Confermare che il dispositivo in prova sia il tuner Microsoft `045E:02D5` e **non** il prodotto Hauppauge "Digital TV Tuner for Xbox One", che è un dispositivo diverso e fuori ambito (HARDWARE.md §4.1).
 4. (Consigliato) Su Linux con il driver upstream o [THOR]: catturare con `usbmon`/Wireshark una sessione completa (inserimento, firmware, scan DVB-T, sintonizzazione DVB-T2, streaming) come **traccia di riferimento**. Abilitare `dvb_usb_dib0700 debug=15`.
 **Milestone M0:** HARDWARE.md §6 e USB_PROTOCOL.md §7 aggiornati con dati reali.
 
