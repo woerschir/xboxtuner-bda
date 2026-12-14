@@ -54,6 +54,35 @@ function Find-Tool([string]$name, [string]$given) {
     return $best.FullName
 }
 
+# Se Inf2Cat o signtool mancano, scarica una volta i pacchetti NuGet ufficiali
+# Microsoft (versione fissa, contenuto verificato) in .\tools ed estrae li'.
+function Get-NuGetTools {
+    $ver = '10.0.28000.3231'
+    $tools = Join-Path $here 'tools'
+    New-Item -ItemType Directory -Force -Path $tools | Out-Null
+    foreach ($pkg in 'microsoft.windows.wdk.x64', 'microsoft.windows.sdk.buildtools') {
+        $dest = Join-Path $tools $pkg
+        if (Test-Path $dest) { continue }
+        $zip = Join-Path $tools "$pkg.zip"
+        $url = "https://api.nuget.org/v3-flatcontainer/$pkg/$ver/$pkg.$ver.nupkg"
+        Write-Host "Scarico $pkg $ver da nuget.org..."
+        $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest e' lentissimo con la barra
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
+        Expand-Archive -Path $zip -DestinationPath $dest -Force
+        Remove-Item $zip
+    }
+}
+$needInf2Cat  = -not $Inf2Cat  -and -not (Get-Command Inf2Cat.exe  -ErrorAction SilentlyContinue)
+$needSignTool = -not $SignTool -and -not (Get-Command signtool.exe -ErrorAction SilentlyContinue)
+if ($needInf2Cat -or $needSignTool) {
+    $kits = @("${env:ProgramFiles(x86)}\Windows Kits", "$env:ProgramFiles\Windows Kits", $here) |
+        Where-Object { Test-Path $_ }
+    $found = @(foreach ($k in $kits) {
+        Get-ChildItem -Path $k -Recurse -Include Inf2Cat.exe, signtool.exe -ErrorAction SilentlyContinue })
+    if (-not ($found | Where-Object Name -eq 'Inf2Cat.exe') -or
+        -not ($found | Where-Object Name -eq 'signtool.exe')) { Get-NuGetTools }
+}
+
 $inf2cat  = Find-Tool 'Inf2Cat.exe' $Inf2Cat
 # signtool e' facoltativo: se manca si usa Set-AuthenticodeSignature (integrato
 # in PowerShell). Percorso di riserva, non ancora provato su questo driver.
