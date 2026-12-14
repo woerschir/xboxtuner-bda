@@ -148,8 +148,17 @@ if ($signtool) {
 # 2) firma del .sys, poi catalogo (che include l'hash del .sys firmato), poi firma del .cat
 Sign-File xboxtuner.sys
 Remove-Item -ErrorAction SilentlyContinue xboxtuner.cat
-& $inf2cat /driver:$here /os:10_X64 /uselocaltime
+# Inf2Cat analizza TUTTA la cartella indicata: lo si fa girare su una copia che
+# contiene solo i file del pacchetto (non la cartella tools con WDK/SDK).
+$stage = Join-Path $env:TEMP 'xboxtuner-cat'
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stage
+New-Item -ItemType Directory -Path $stage | Out-Null
+Copy-Item xboxtuner.inf, xboxtuner.sys, dvb-usb-dib0700-1.20.fw -Destination $stage
+Write-Host 'Inf2Cat in corso (stampa dei puntini, attendere)...'
+& $inf2cat /driver:$stage /os:10_X64 /uselocaltime
 if ($LASTEXITCODE) { throw 'Inf2Cat fallito' }
+Copy-Item (Join-Path $stage 'xboxtuner.cat') -Destination $here
+Remove-Item -Recurse -Force $stage
 Sign-File xboxtuner.cat
 Remove-Item -ErrorAction SilentlyContinue $pfx
 
