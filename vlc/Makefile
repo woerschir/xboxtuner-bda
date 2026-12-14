@@ -11,7 +11,11 @@ CORE     = dib0700.c dib0700_fw.c chipid.c mn88472.c tda18250.c frontend.c sha25
 SRCS     = xbt_access.c $(ROOT)/tools/xbtprobe/hal_winusb.c $(addprefix $(ROOT)/core/,$(CORE))
 VER      = $(shell sed -n 's/.*XBT_VLC_VERSION "\(.*\)"/\1/p' xbt_access.c)
 OUT      = bin/libxboxtuner_plugin.dll
-PKG      = bin/xboxtuner-vlc-$(VER)
+HELPER   = setup/xbt-setup.exe
+SETUP    = bin/xboxtuner-vlc-setup-$(VER).exe
+HCFLAGS  = -std=gnu99 -O2 -Wall -Wextra -Werror -municode -mwindows -D_WIN32_WINNT=0x0A00 \
+           -static -Wl,--dynamicbase -Wl,--nxcompat
+HLIBS    = -lsetupapi -lnewdev -lcfgmgr32 -lcrypt32 -lwintrust -lole32 -lshell32
 
 all: $(OUT)
 
@@ -26,15 +30,18 @@ $(OUT): sdk/include/vlc_common.h $(B)/libvlccore.a $(SRCS) $(wildcard $(ROOT)/co
 	@mkdir -p bin
 	$(WINCC) $(CFLAGS) $(LDFLAGS) -o $@ $(SRCS) $(LIBS)
 
-package: $(OUT)
-	rm -rf $(PKG) $(PKG).zip
-	mkdir -p $(PKG)
-	cp $(OUT) README.md install.ps1 $(ROOT)/firmware/dvb-usb-dib0700-1.20.fw \
-	   $(ROOT)/firmware/LICENSE.dib0700 $(PKG)/
-	cd bin && zip -q -r $(notdir $(PKG)).zip $(notdir $(PKG)) && rm -rf $(notdir $(PKG))
-	@ls -l $(PKG).zip
+# Helper dell'installer: driver WinUSB, controllo firmware, VLC aperto.
+$(HELPER): setup/xbt-setup.c $(ROOT)/core/sha256.c $(ROOT)/core/sha256.h
+	$(WINCC) $(HCFLAGS) -o $@ setup/xbt-setup.c $(ROOT)/core/sha256.c $(HLIBS)
+
+# Setup.exe unico (NSIS 3: apt install nsis).
+setup: $(OUT) $(HELPER) setup/installer.nsi setup/README.txt setup/GPL-2.0.txt
+	cd setup && makensis -V2 -DVERSION=$(VER) -DOUTFILE=../$(SETUP) installer.nsi
+	@ls -l $(SETUP)
+
+package: setup
 
 clean:
-	rm -rf $(B) bin
+	rm -rf $(B) bin $(HELPER)
 
-.PHONY: all package clean
+.PHONY: all setup package clean

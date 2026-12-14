@@ -1,9 +1,10 @@
-# Plugin VLC — Xbox One Digital TV Tuner (045E:02D5) senza BDA — v0.3.0 sperimentale
+# Plugin VLC — Xbox One Digital TV Tuner (045E:02D5) senza BDA — v0.4.0 sperimentale
 
 Modulo di accesso per **VLC 3.0.x per Windows a 64 bit**. Usa la chiavetta
 tramite **WinUSB** (driver Microsoft già firmato), con la stessa logica del
 banco di prova xbtprobe (Fase 1) e del driver kernel. Non usa BDA e non
-richiede test-signing.
+richiede test-signing. Dalla 0.4.0 si installa con un unico `Setup.exe`, che
+associa da solo WinUSB alla chiavetta: Zadig non serve più.
 
 Questa è una versione sperimentale. DVB-T e DVB-T2 sono provati in VLC
 sull'hardware reale; **il DVB-C (novità della 0.3.0) compila e supera i test
@@ -50,33 +51,65 @@ xbt://610
 
 ## Installazione
 
-1. **Driver USB: WinUSB.** Si usa **Zadig**, come in Fase 1:
-   - Options → List All Devices;
-   - scegliere il dispositivo 045E:02D5;
-   - driver WinUSB → "Replace Driver".
+Eseguire `xboxtuner-vlc-setup-<versione>.exe` e seguire le pagine:
 
-   Se il driver BDA di questo progetto era installato, Zadig lo sostituisce
-   sul dispositivo. Per tornare al BDA: Gestione dispositivi → Aggiorna
-   driver.
-2. **Plugin.** Da PowerShell come amministratore, nella cartella del
-   pacchetto:
-
-   ```powershell
-   Set-ExecutionPolicy -Scope Process Bypass -Force
-   .\install.ps1 -DemodFirmware C:\percorso\dvb-demod-mn88472-02.fw
-   ```
-
-   Lo script trova VLC dal registro, controlla che sia a 64 bit e copia in
-   `<VLC>\plugins\access`:
+1. Il setup trova VLC 3.0 a 64 bit dal registro (chiave
+   `HKLM\Software\VideoLAN\VLC`). Se VLC manca, propone la pagina di
+   download.
+2. Chiede il firmware del demodulatore `dvb-demod-mn88472-02.fw`, che non può
+   essere distribuito. Lo controlla (dimensione e SHA-256) prima di copiarlo.
+   Si può saltare e copiarlo dopo.
+3. Copia in `<VLC>\plugins\access`:
    - il plugin;
-   - il firmware DiB0700 (incluso);
-   - il firmware MN88472, che non è incluso: lo script verifica lo SHA-256
-     prima di copiarlo.
-3. Riavviare VLC. Non serve rigenerare la cache dei plugin: VLC 3.0 carica i
-   plugin nuovi anche se non sono nella cache (`src/modules/bank.c`,
-   `AllocatePluginFile`).
+   - il firmware DiB0700 (incluso, licenza ISC).
+4. Associa il driver **Microsoft WinUSB** alla chiavetta (vedi sotto).
+5. Registra la disinstallazione in Impostazioni → App installate.
 
-Rimozione: `.\install.ps1 -Uninstall`.
+Non serve rigenerare la cache dei plugin: VLC 3.0 carica i plugin nuovi anche
+se non sono nella cache (`src/modules/bank.c`, `AllocatePluginFile`).
+
+Windows può mostrare l'avviso SmartScreen ("Windows ha protetto il PC"),
+perché il setup non è firmato con un certificato commerciale: Ulteriori
+informazioni → Esegui comunque.
+
+### Perché un driver serve comunque, e cosa installa il setup
+
+Windows non lascia parlare un programma con un dispositivo USB che non ha un
+driver. Il driver giusto c'è già in Windows: WinUSB, firmato da Microsoft.
+Manca solo l'INF che lo associ a `USB\VID_045E&PID_02D5`.
+
+Windows lo farebbe da solo se la chiavetta avesse i descrittori Microsoft OS.
+Non è stato verificato, ma è improbabile: i descrittori vengono dalla ROM del
+DiB0700, non da noi.
+
+Windows accetta un INF solo se il suo catalogo è firmato da un certificato
+fidato. Il setup (`setup/xbt-setup.c`) fa la stessa cosa che fanno Zadig e
+libwdi (`pki.c`: `CreateCat`, `SelfSignFile`, `DeletePrivateKey`). Il codice è
+riscritto sulle API documentate di Windows, senza copiare il codice LGPL:
+
+1. genera l'INF secondo il modello Microsoft "Writing a custom INF for WinUSB
+   installation" (`Include/Needs = winusb.inf / WINUSB.NT`), con DriverVer
+   uguale alla data di oggi;
+2. crea il catalogo con l'hash dell'INF;
+3. crea un certificato **su questo computer**, valido solo per la firma del
+   codice e non utilizzabile come CA;
+4. aggiunge il certificato a "Autorità radice" e "Autori attendibili" del
+   computer locale;
+5. firma il catalogo e **distrugge subito la chiave privata**;
+6. installa il pacchetto (`SetupCopyOEMInf`,
+   `UpdateDriverForPlugAndPlayDevices`).
+
+Nessun file kernel non Microsoft viene installato: Secure Boot e il controllo
+delle firme dei driver restano attivi. La disinstallazione rimuove plugin,
+pacchetto driver, nodo del dispositivo e certificato. Registro delle
+operazioni: `C:\Program Files\Xbox One TV Tuner VLC\setup.log`.
+
+⚠️ Il setup non è stato ancora eseguito su Windows: la sequenza è quella,
+collaudata, di libwdi/Zadig, ma il codice è nuovo.
+
+Se il driver BDA di prova del progetto era installato, il setup lo sostituisce
+sulla chiavetta (come faceva Zadig). Per tornare al BDA: Gestione dispositivi
+→ Aggiorna driver.
 
 ## Diagnostica
 
@@ -146,7 +179,7 @@ se il blocco si ferma al tuner, al demodulatore o all'aggancio.
 
 ```
 make -C vlc            # scarica gli header VLC 3.0.x e crea bin/libxboxtuner_plugin.dll
-make -C vlc package    # bin/xboxtuner-vlc-0.3.0.zip
+make -C vlc setup      # bin/xboxtuner-vlc-setup-0.4.0.exe (serve NSIS 3: apt install nsis)
 ```
 
 `libvlccore.def` elenca i soli simboli di libvlccore usati dal plugin, tutti

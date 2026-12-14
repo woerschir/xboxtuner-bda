@@ -50,7 +50,7 @@ int poll(struct pollfd *, unsigned, int);   /* solo dichiarata: vlc_poll non e' 
 #include "../core/tda18250.h"
 #include "../core/sha256.h"
 
-#define XBT_VLC_VERSION "0.3.0"
+#define XBT_VLC_VERSION "0.4.0"
 
 /*
  * Letture USB: 32 trasferimenti da 56 KB sempre in coda (circa 1,8 MB, oltre
