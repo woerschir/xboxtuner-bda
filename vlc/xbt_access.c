@@ -48,10 +48,18 @@ int poll(struct pollfd *, unsigned, int);   /* solo dichiarata: vlc_poll non e' 
 #include "../core/tda18250.h"
 #include "../core/sha256.h"
 
-#define XBT_VLC_VERSION "0.1.0"
+#define XBT_VLC_VERSION "0.2.0"
 
-#define STREAM_BUFSIZE  (3584u * 8u)   /* come xbtprobe (Fase 1) */
-#define STREAM_NBUFS    16
+/*
+ * Letture USB: 32 trasferimenti da 56 KB sempre in coda (circa 1,8 MB, oltre
+ * mezzo secondo a 30 Mbit/s), rimessi in coda da un thread dedicato. Prima
+ * (0.1.0) le letture le faceva il thread di input di VLC: se il demux tardava,
+ * la coda USB si svuotava e il bridge perdeva dati (blocchi e ripartenze).
+ */
+#define STREAM_BUFSIZE  (3584u * 16u)  /* multiplo di 512 e di 3584 (Linux) */
+#define STREAM_NBUFS    32
+#define QUEUE_MAX       (32u << 20)    /* coda verso VLC: 32 MB, circa 8 s */
+#define PTS_DELAY_MIN   1000           /* ms: cache minima consigliata per la TV */
 #define LOCK_TIMEOUT_T   2500          /* ms, verificati in Fase 1 */
 #define LOCK_TIMEOUT_T2  4000
 
@@ -99,6 +107,16 @@ struct access_sys_t {
 	int fe_on, streaming;
 	enum xbt_delsys delsys;
 	uint64_t bytes;
+	/* thread di lettura USB e coda verso Block() */
+	HANDLE thread, data_ev;
+	CRITICAL_SECTION lock;
+	volatile LONG stop;
+	block_t *head, **tail;
+	size_t queued, queued_peak;
+	uint64_t dropped;
+	unsigned drop_events;
+	int rx_failed;
+	DWORD rx_err;
 	mtime_t last_signal;
 	struct xbt_fe_status st;
 };
@@ -328,33 +346,90 @@ static void parse_location(const char *loc, uint64_t *freq_hz, unsigned *bw_mhz,
 
 /* ------------------------------------------------------------ streaming */
 
-static block_t *Block(stream_t *access, bool *eof)
+static DWORD WINAPI reader_thread(LPVOID arg)
 {
-	access_sys_t *sys = access->p_sys;
+	access_sys_t *sys = arg;
 	const UCHAR *data;
 	ULONG len;
 	DWORD err;
 	block_t *b;
 	int r;
 
-	*eof = false;
-	r = winusb_stream_next(&sys->stream, 100, &data, &len, &err);
-	if (r == 0)
-		return NULL;            /* nessun dato entro 100 ms: VLC richiama */
-	if (r < 0) {
-		msg_Err(access, "lettura TS fallita (Win32 %lu): dispositivo scollegato?",
-			(unsigned long)err);
-		*eof = true;
-		return NULL;
+	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+	while (!sys->stop) {
+		r = winusb_stream_next(&sys->stream, 200, &data, &len, &err);
+		if (r == 0 || (r > 0 && len == 0))
+			continue;
+		if (r < 0) {
+			EnterCriticalSection(&sys->lock);
+			sys->rx_failed = 1;
+			sys->rx_err = err;
+			LeaveCriticalSection(&sys->lock);
+			SetEvent(sys->data_ev);
+			break;
+		}
+		/* copia subito: il buffer USB torna in coda alla prossima chiamata */
+		b = block_Alloc(len);
+		EnterCriticalSection(&sys->lock);
+		sys->bytes += len;
+		if (!b || sys->queued + len > QUEUE_MAX) {
+			sys->dropped += len;   /* VLC non legge: si scarta il blocco nuovo */
+			sys->drop_events++;
+		} else {
+			memcpy(b->p_buffer, data, len);
+			*sys->tail = b;
+			sys->tail = &b->p_next;
+			sys->queued += len;
+			if (sys->queued > sys->queued_peak)
+				sys->queued_peak = sys->queued;
+			b = NULL;
+		}
+		LeaveCriticalSection(&sys->lock);
+		if (b)
+			block_Release(b);
+		SetEvent(sys->data_ev);
 	}
-	if (len == 0)
-		return NULL;
-	b = block_Alloc(len);
-	if (!b)
-		return NULL;
-	memcpy(b->p_buffer, data, len);
-	sys->bytes += len;
-	return b;
+	return 0;
+}
+
+/* Un blocco (un trasferimento USB) per chiamata; attende al massimo 100 ms. */
+static block_t *Block(stream_t *access, bool *eof)
+{
+	access_sys_t *sys = access->p_sys;
+	block_t *b = NULL;
+	unsigned drops;
+	int failed, pass;
+	DWORD err = 0;
+
+	*eof = false;
+	for (pass = 0; pass < 2 && !b; pass++) {
+		if (pass)
+			WaitForSingleObject(sys->data_ev, 100);
+		EnterCriticalSection(&sys->lock);
+		b = sys->head;
+		if (b) {
+			sys->head = b->p_next;
+			if (!sys->head)
+				sys->tail = &sys->head;
+			b->p_next = NULL;
+			sys->queued -= b->i_buffer;
+		}
+		failed = sys->rx_failed;
+		err = sys->rx_err;
+		drops = sys->drop_events;
+		sys->drop_events = 0;
+		LeaveCriticalSection(&sys->lock);
+		if (drops)
+			msg_Warn(access, "coda piena: %u blocchi scartati (VLC troppo lento a leggere)",
+				 drops);
+		if (!b && failed) {
+			msg_Err(access, "lettura TS fallita (Win32 %lu): dispositivo scollegato?",
+				(unsigned long)err);
+			*eof = true;
+			return NULL;
+		}
+	}
+	return b;   /* NULL senza eof: VLC richiama */
 }
 
 static int Control(stream_t *access, int query, va_list args)
@@ -368,9 +443,15 @@ static int Control(stream_t *access, int query, va_list args)
 	case STREAM_CAN_CONTROL_PACE:
 		*va_arg(args, bool *) = false;
 		return VLC_SUCCESS;
-	case STREAM_GET_PTS_DELAY:
-		*va_arg(args, int64_t *) = var_InheritInteger(access, "live-caching") * INT64_C(1000);
+	case STREAM_GET_PTS_DELAY: {
+		/* almeno PTS_DELAY_MIN: con la cache "live" predefinita (300 ms) il
+		 * jitter del flusso DVB puo' svuotare i buffer di VLC */
+		int64_t ms = var_InheritInteger(access, "live-caching");
+		if (ms < PTS_DELAY_MIN)
+			ms = PTS_DELAY_MIN;
+		*va_arg(args, int64_t *) = ms * INT64_C(1000);
 		return VLC_SUCCESS;
+	}
 	case STREAM_GET_SIGNAL: {
 		double *quality = va_arg(args, double *);
 		double *strength = va_arg(args, double *);
@@ -401,8 +482,24 @@ static int Control(stream_t *access, int query, va_list args)
 
 /* ------------------------------------------------------- open / close */
 
+static void stop_reader(access_sys_t *sys)
+{
+	if (sys->thread) {
+		InterlockedExchange(&sys->stop, 1);
+		WaitForSingleObject(sys->thread, INFINITE);
+		CloseHandle(sys->thread);
+		sys->thread = NULL;
+	}
+	if (sys->head)
+		block_ChainRelease(sys->head);
+	sys->head = NULL;
+	sys->tail = &sys->head;
+	sys->queued = 0;
+}
+
 static void shutdown_device(access_sys_t *sys)
 {
+	stop_reader(sys);
 	if (sys->streaming) {
 		winusb_stream_stop(&sys->stream);
 		dib0700_enable_video(&sys->hal, 0);
@@ -439,6 +536,14 @@ static int Open(vlc_object_t *obj)
 	sys = calloc(1, sizeof(*sys));
 	if (!sys)
 		return VLC_ENOMEM;
+	sys->tail = &sys->head;
+	InitializeCriticalSection(&sys->lock);
+	sys->data_ev = CreateEventA(NULL, FALSE, FALSE, NULL);
+	if (!sys->data_ev) {
+		DeleteCriticalSection(&sys->lock);
+		free(sys);
+		return VLC_ENOMEM;
+	}
 
 	rc = winusb_open(&sys->dev, 0x045E, 0x02D5, &werr);
 	if (rc) {
@@ -446,8 +551,7 @@ static int Open(vlc_object_t *obj)
 		msg_Dbg(access, "045E:02D5 %s (Win32 %lu)",
 			rc == -1 ? "non presente" : "presente ma non su WinUSB o gia' in uso",
 			(unsigned long)werr);
-		free(sys);
-		return VLC_EGENERIC;
+		goto error;
 	}
 	winusb_make_hal(&sys->dev, &sys->hal);
 	sys->hal.log = hal_log_vlc;
@@ -512,6 +616,11 @@ static int Open(vlc_object_t *obj)
 		goto error;
 	}
 	sys->streaming = 1;
+	sys->thread = CreateThread(NULL, 0, reader_thread, sys, 0, NULL);
+	if (!sys->thread) {
+		msg_Err(access, "creazione del thread di lettura fallita");
+		goto error;
+	}
 	g_log_obj = NULL;
 	sys->hal.log = NULL;
 
@@ -526,6 +635,8 @@ static int Open(vlc_object_t *obj)
 error:
 	shutdown_device(sys);
 	g_log_obj = NULL;
+	CloseHandle(sys->data_ev);
+	DeleteCriticalSection(&sys->lock);
 	free(sys);
 	return VLC_EGENERIC;
 }
@@ -536,6 +647,10 @@ static void Close(vlc_object_t *obj)
 	access_sys_t *sys = access->p_sys;
 
 	shutdown_device(sys);
-	msg_Dbg(access, "chiuso: %"PRIu64" byte ricevuti", sys->bytes);
+	msg_Info(access, "chiuso: ricevuti %"PRIu64" byte, scartati %"PRIu64
+		 " (coda piena), coda massima %zu KB",
+		 sys->bytes, sys->dropped, sys->queued_peak / 1024);
+	CloseHandle(sys->data_ev);
+	DeleteCriticalSection(&sys->lock);
 	free(sys);
 }

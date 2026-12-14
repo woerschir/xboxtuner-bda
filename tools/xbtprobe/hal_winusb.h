@@ -32,7 +32,7 @@ void winusb_logfile(void *ctx, const char *fmt, ...);
  * Ordine di dvb_usb_ctrl_feed() (dvb-usb-dvb.c): ENABLE_VIDEO ON, poi le
  * letture in coda; all'arresto: annullare le letture, poi ENABLE_VIDEO OFF.
  */
-#define WINUSB_STREAM_MAXBUF 16
+#define WINUSB_STREAM_MAXBUF 32
 struct winusb_stream {
 	struct winusb_dev *dev;
 	UCHAR pipe;

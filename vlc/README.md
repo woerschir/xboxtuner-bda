@@ -1,4 +1,4 @@
-# Plugin VLC — Xbox One Digital TV Tuner (045E:02D5) senza BDA — v0.1.0 sperimentale
+# Plugin VLC — Xbox One Digital TV Tuner (045E:02D5) senza BDA — v0.2.0 sperimentale
 
 Modulo di accesso per **VLC 3.0.x per Windows a 64 bit**. Usa la chiavetta
 tramite **WinUSB** (driver Microsoft già firmato), con la stessa logica del
@@ -82,6 +82,20 @@ Lì compaiono:
 
 Intensità e qualità del segnale sono fornite a VLC con `STREAM_GET_SIGNAL`.
 
+## Flusso dei dati (0.2.0)
+
+- Un thread dedicato, a priorità alta, tiene sempre 32 letture USB da 56 KB
+  in coda. Sono circa 1,8 MB, cioè oltre mezzo secondo a 30 Mbit/s.
+- I dati passano a VLC attraverso una coda fino a 32 MB.
+- La cache minima vale 1000 ms, anche se "live-caching" è più bassa.
+- Alla chiusura il log riporta:
+  - i byte ricevuti;
+  - i byte scartati perché la coda era piena;
+  - la dimensione massima raggiunta dalla coda.
+
+  Se "scartati" è maggiore di 0, è VLC che non legge abbastanza in fretta (CPU
+  o decoder), non l'USB.
+
 ## Limiti noti
 
 - Solo VLC 3.0.x a 64 bit: VLC 4 ha un'interfaccia dei plugin diversa.
@@ -96,7 +110,7 @@ Intensità e qualità del segnale sono fornite a VLC con `STREAM_GET_SIGNAL`.
 
 ```
 make -C vlc            # scarica gli header VLC 3.0.x e crea bin/libxboxtuner_plugin.dll
-make -C vlc package    # bin/xboxtuner-vlc-0.1.0.zip
+make -C vlc package    # bin/xboxtuner-vlc-0.2.0.zip
 ```
 
 `libvlccore.def` elenca i soli simboli di libvlccore usati dal plugin, tutti
