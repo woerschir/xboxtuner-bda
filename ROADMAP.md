@@ -31,10 +31,11 @@ Principio guida: **validare ogni ipotesi in user mode prima di scrivere codice k
 - comandi `probe`, `scan`, `tune` e `record` in `xbtprobe`;
 - test unitari con un simulatore dei registri I²C superati.
 
-**Risultato hardware (14 dic 2026, xbtprobe 0.2.0, scansione UHF 21–48):** ✅ passi 2.4–2.5 e 2.7 (DVB-T2). Firmware MN88472 caricato con parità ok, calibrazione TDA18250 ok. **15 multiplex agganciati**: 14 DVB-T (in circa 0,4 s) e 1 DVB-T2 (626 MHz, Rai Mux B, in 0,9 s, PLP automatico). Ricevuti 21–34 Mbit/s di TS valido, con la SDT decodificata (nomi dei canali) su tutti i multiplex e 0 errori CC salvo 1 caso all'avvio. Il passo 2.6 (file `.ts` in VLC) è da fare.
+**Risultato hardware (14 dic 2026, xbtprobe 0.2.0, scansione UHF 21–48):** ✅ passi 2.4–2.5 e 2.7 (DVB-T2). Firmware MN88472 caricato con parità ok, calibrazione TDA18250 ok. **15 multiplex agganciati**: 14 DVB-T (in circa 0,4 s) e 1 DVB-T2 (626 MHz, Rai Mux B, in 0,9 s, PLP automatico). Ricevuti 21–34 Mbit/s di TS valido, con la SDT decodificata (nomi dei canali) su tutti i multiplex e 0 errori CC salvo 1 caso all'avvio. **Passo 2.6 (14 dic 2026, xbtprobe 0.2.1):** ✅ registrazione DVB-T2 626 MHz (10 s, 40 MB, circa 36,7 Mbit/s a regime); l'utente conferma file `.ts` riproducibili in VLC, completi di audio e video. Anche il riavvio "a caldo" funziona (bridge già avviato, senza ricollegare).
+Osservazione (⚠️ ipotesi): nei primi circa 2 s dopo l'aggancio DVB-T2 il flusso contiene pacchetti con TEI (6903) e discontinuità CC (1551), con PID casuali; poi il flusso è pulito (CC stabile da 3 s in poi). In parallelo il "segnale" sale da 0% a 68% e il CNR si stabilizza: probabile assestamento dell'AGC/FEC dopo il lock. I lettori scartano i pacchetti TEI. Da rivalutare nel driver (es. attendere la stabilità prima di dichiarare il lock, o scartare i TEI).
 Anomalie (⚠️ ipotesi): (a) CNR DVB-T letto subito dopo l'aggancio spesso pari a 2.0 dB (registro probabilmente 0xFFFF, non ancora valido); in 0.2.1 lo rileggo dopo 2 s. (b) Su ch 48: 10152 byte scartati prima del sincronismo e 2 TEI, probabilmente dati residui all'avvio dello streaming.
 Il firmware MN88472 è fornito dall'utente (2005 byte, SHA-256 `7c5f7cd2…cb94e`, copia da Armbian), mai ridistribuito.
-**Milestone M1:** file `.ts` riproducibile in VLC da DVB-T **e** DVB-T2, ottenuto su Windows.
+**Milestone M1 ✅ raggiunta il 14 dic 2026:** file `.ts` riproducibile in VLC da DVB-T **e** DVB-T2, ottenuto su Windows.
 
 ## Fase 2 — Spike architetturale kernel
 **Dipendenze:** M1 (parziale: almeno fino al passo 1.2.3).
