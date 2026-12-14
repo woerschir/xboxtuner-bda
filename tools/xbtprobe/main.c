@@ -33,7 +33,7 @@
 #include "../../core/ts_sdt.h"
 #include "../../core/sha256.h"
 
-#define XBTPROBE_VERSION "0.2.0"
+#define XBTPROBE_VERSION "0.2.1"
 
 /* Buffer di lettura: multiplo di 3584 (dimensione Linux per fw < 1.20.1) e di 512. */
 #define STREAM_BUFSIZE  (3584u * 8u)
@@ -490,7 +490,7 @@ static int capture_run(struct capture *c, DWORD ms, int stop_on_sdt, int show_pr
 			last_bytes = c->ts.bytes;
 		}
 		if (g_stop || c->write_error || GetTickCount64() - t0 >= ms ||
-		    (stop_on_sdt && c->sdt.complete))
+		    (stop_on_sdt && c->sdt.complete && GetTickCount64() - t0 >= 2000))
 			break;
 	}
 	stream_close(&s);
@@ -591,7 +591,8 @@ static int cmd_scan(int mode)
 			continue;
 		}
 		format_status(&st, d, line, sizeof(line));
-		LOG("%s in %lu ms  %s\n", sys_name(d), (unsigned long)lock_ms, line);
+		LOG("%s in %lu ms  %s (CNR grezzo 0x%04X)\n", sys_name(d), (unsigned long)lock_ms, line,
+		    (unsigned)st.cnr_raw);
 
 		xbt_ts_init(&cap.ts);
 		xbt_sdt_init(&cap.sdt);
@@ -600,8 +601,20 @@ static int cmd_scan(int mode)
 		cap.out = NULL;
 		{
 			ULONGLONG t0 = GetTickCount64();
+			DWORD el;
 			capture_run(&cap, 6000, 1, 0, d);
-			print_ts_summary(&cap, (DWORD)(GetTickCount64() - t0));
+			el = (DWORD)(GetTickCount64() - t0);
+			print_ts_summary(&cap, el);
+			/*
+			 * Statistiche rilette dopo >= 2 s di aggancio: subito dopo il lock il
+			 * monitor CNR DVB-T vale spesso 0xFFFF (-> 2.0 dB) e i contatori
+			 * pacchetti non sono ancora validi (misurato con xbtprobe 0.2.0).
+			 */
+			if (xbt_fe_read_status(&g_fe, d, &st) == 0) {
+				format_status(&st, d, line, sizeof(line));
+				LOG("    dopo %lu ms: %s (CNR grezzo 0x%04X)\n", (unsigned long)el, line,
+				    (unsigned)st.cnr_raw);
+			}
 			if (nh < 28) {
 				struct scan_hit *h = &hits[nh++];
 				h->ch = ch;
@@ -610,8 +623,7 @@ static int cmd_scan(int mode)
 				h->lock_ms = lock_ms;
 				h->cnr_mdb = st.cnr_valid ? xbt_cnr_millidb(d, st.cnr_raw, st.cnr_miso) : -1;
 				h->sig = st.strength_valid ? st.strength * 100u / 65535u : 0;
-				h->mbit = (double)cap.ts.bytes * 8.0 / 1e6 /
-					  ((double)(GetTickCount64() - t0) / 1000.0);
+				h->mbit = el ? (double)cap.ts.bytes * 8.0 / 1e6 / (el / 1000.0) : 0.0;
 				h->nsvc = cap.sdt.nsvc;
 				snprintf(h->first, sizeof(h->first), "%s",
 					 cap.sdt.nsvc ? cap.sdt.svc[0].name : "-");

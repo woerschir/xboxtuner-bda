@@ -182,6 +182,7 @@ Allo stop dell'ultimo feed: kill delle URB, poi `ENABLE_VIDEO` OFF.
 - ⚠️ Bug noto: 3948 non è multiplo di 512. [THOR] arrotonda a `roundup(3948, 512) = 4096` (*"prevents a final packet from overflowing"*). Su Windows conviene usare buffer multipli di `wMaxPacketSize`.
 - ⚠️ Se il driver si ricarica a dispositivo già "caldo", la sovrascrittura non avviene e il buffer rimane di 39480 B.
 
+✅ **Misurato su Windows (xbtprobe 0.2.0)**: con ENABLE_VIDEO `0F 10 01 00` seguito da letture bulk su EP 0x82 (16 × 28672 byte in volo), si ricevono pacchetti TS a 188 byte allineati sul sincronismo 0x47, a 21–25 Mbit/s (DVB-T) e circa 34 Mbit/s (DVB-T2), senza perdite di continuità.
 ✅ I dati ricevuti sono passati **così come sono** a `dvb_dmx_swfilter()` (`dvb-usb-urb.c:dvb_usb_data_complete()`): TS grezzo a 188 byte, nessuna intestazione proprietaria, nessun filtro PID hardware (filtraggio PID interamente software).
 ❓ Allineamento: non si sa se ogni trasferimento inizi con un sync byte `0x47`. `dvb_dmx_swfilter` risincronizza da solo; anche il driver Windows deve tollerare il disallineamento.
 

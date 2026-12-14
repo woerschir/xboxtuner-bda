@@ -113,7 +113,7 @@ void winusb_make_hal(struct winusb_dev *dev, xbt_hal *hal)
 	hal->ctrl_in = ctrl_in;
 	hal->bulk_out = bulk_out;
 	hal->delay_ms = delay_ms;
-	hal->log = winusb_log;
+	hal->log = winusb_logfile;   /* dettagli del nucleo solo nel file di log */
 }
 
 int winusb_open(struct winusb_dev *dev, unsigned vid, unsigned pid, DWORD *win32err)

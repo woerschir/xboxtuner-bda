@@ -18,7 +18,7 @@ Permettere ad applicazioni BDA (DVBViewer, ProgDVB, MediaPortal e al grafo BDA s
 | Fase 0 (misure sul dispositivo reale, sola lettura) | ✅ completata: 1 interfaccia vendor, endpoint bulk 0x01/0x81/0x82/0x83, High-Speed, nessun driver Windows presente |
 | Protocollo USB | ✅ ricostruito dal codice; ❓ alcuni comportamenti da misurare |
 | Architettura Windows | ✅ proposta (AVStream BDA + nucleo portabile, banco di prova WinUSB) |
-| Fase 1 — banco di prova WinUSB | 🚧 `tools/xbtprobe` 0.1: firmware bridge, GPIO, identificazione chip — **✅ funzionante sull'hardware reale (14 dic 2026)**. xbtprobe 0.2: firmware demodulatore, sintonia DVB-T/T2, scansione, registrazione `.ts` — test unitari ✅, **da provare sull'hardware** |
+| Fase 1 — banco di prova WinUSB | 🚧 `tools/xbtprobe` 0.1: firmware bridge, GPIO, identificazione chip — **✅ funzionante sull'hardware reale (14 dic 2026)**. xbtprobe 0.2: firmware demodulatore, sintonia DVB-T/T2, scansione — **✅ 15 multiplex ricevuti (14 DVB-T + 1 DVB-T2) sull'hardware reale**; registrazione `.ts` in VLC da verificare |
 | Driver kernel BDA | ⛔ non iniziato |
 | DVB-T | supportato dal codice Linux |
 | DVB-T2 | supportato dal codice Linux, con problemi riportati sul campo; in BDA è il punto più incerto |
