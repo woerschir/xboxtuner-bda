@@ -1,4 +1,4 @@
-# Plugin VLC — Xbox One Digital TV Tuner (045E:02D5) senza BDA — v0.4.0 sperimentale
+# Plugin VLC — Xbox One Digital TV Tuner (045E:02D5) senza BDA — v0.4.1 sperimentale
 
 Modulo di accesso per **VLC 3.0.x per Windows a 64 bit**. Usa la chiavetta
 tramite **WinUSB** (driver Microsoft già firmato), con la stessa logica del
@@ -51,14 +51,19 @@ xbt://610
 
 ## Installazione
 
-Eseguire `xboxtuner-vlc-setup-<versione>.exe` e seguire le pagine:
+Eseguire `xboxtuner-vlc-setup-<versione>.exe` e seguire le pagine. Il setup è
+in italiano e in inglese: la lingua si sceglie all'avvio, e quella proposta è
+la lingua di Windows. Anche i messaggi del plugin dentro VLC sono in italiano
+se Windows è in italiano, altrimenti in inglese.
 
 1. Il setup trova VLC 3.0 a 64 bit dal registro (chiave
    `HKLM\Software\VideoLAN\VLC`). Se VLC manca, propone la pagina di
    download.
-2. Chiede il firmware del demodulatore `dvb-demod-mn88472-02.fw`, che non può
-   essere distribuito. Lo controlla (dimensione e SHA-256) prima di copiarlo.
-   Si può saltare e copiarlo dopo.
+2. Cerca il firmware del demodulatore `dvb-demod-mn88472-02.fw` (non
+   distribuibile) **nella stessa cartella del setup**. Basta estrarre lo zip e
+   copiarci il file. Se non lo trova lì, usa quello già installato in VLC
+   oppure lo si sceglie con "Sfoglia…". Il file viene controllato (dimensione
+   e SHA-256) prima di copiarlo. Si può anche saltare e copiarlo dopo.
 3. Copia in `<VLC>\plugins\access`:
    - il plugin;
    - il firmware DiB0700 (incluso, licenza ISC).
@@ -179,7 +184,7 @@ se il blocco si ferma al tuner, al demodulatore o all'aggancio.
 
 ```
 make -C vlc            # scarica gli header VLC 3.0.x e crea bin/libxboxtuner_plugin.dll
-make -C vlc setup      # bin/xboxtuner-vlc-setup-0.4.0.exe (serve NSIS 3: apt install nsis)
+make -C vlc setup      # bin/xboxtuner-vlc-setup-0.4.1.exe (serve NSIS 3: apt install nsis)
 ```
 
 `libvlccore.def` elenca i soli simboli di libvlccore usati dal plugin, tutti

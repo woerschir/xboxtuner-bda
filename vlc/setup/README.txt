@@ -1,44 +1,45 @@
-Xbox One TV Tuner per VLC
+Xbox One TV Tuner for VLC
 =========================
 
-Chiavetta: Xbox One Digital TV Tuner (Microsoft, USB 045E:02D5).
-Serve VLC 3.0.x a 64 bit.
+Tuner: Xbox One Digital TV Tuner (Microsoft, USB 045E:02D5).
+Requires 64-bit VLC 3.0.x.
 
-COME SI GUARDA LA TV
-1. Aprire VLC.
-2. Media -> Apri dispositivo di acquisizione.
-3. Modalita' di acquisizione: "TV - digitale".
-4. Scegliere DVB-T, DVB-T2 oppure DVB-C.
-5. Scrivere la frequenza in kHz (per esempio 610000).
-   - DVB-T/T2: banda 8 MHz (7 MHz per alcuni canali VHF).
-   - DVB-C: symbol rate (per esempio 6900000) e modulazione.
-     Il DVB-C non e' ancora stato provato su un cavo vero.
-6. Premere Riproduci.
-7. Il canale si sceglie da Riproduzione -> Programma.
+HOW TO WATCH TV
+1. Open VLC.
+2. Media -> Open Capture Device.
+3. Capture mode: "TV - digital".
+4. Choose DVB-T, DVB-T2 or DVB-C.
+5. Enter the frequency in kHz (for example 610000).
+   - DVB-T/T2: bandwidth 8 MHz (7 MHz for some VHF channels).
+   - DVB-C: symbol rate (for example 6900000) and modulation.
+     DVB-C has not been tested on a real cable network yet.
+6. Click Play.
+7. Pick the channel from Playback -> Program.
 
 FIRMWARE
-Nella cartella <VLC>\plugins\access servono:
-- dvb-usb-dib0700-1.20.fw (installato dal setup);
-- dvb-demod-mn88472-02.fw (2005 byte, non distribuibile).
-  Il setup lo copia se viene indicato; altrimenti va copiato a mano.
+The folder <VLC>\plugins\access needs:
+- dvb-usb-dib0700-1.20.fw (installed by the setup);
+- dvb-demod-mn88472-02.fw (2005 bytes, not redistributable).
+  Put it IN THE SAME FOLDER as the setup (after extracting the zip):
+  the setup finds it, checks it and copies it. Otherwise pick it with
+  "Browse..." or copy it by hand later.
 
 DRIVER
-Il setup associa alla chiavetta il driver Microsoft WinUSB, come faceva Zadig.
-Per farlo crea su questo computer un certificato valido solo per la firma del
-codice e lo aggiunge a "Autorita' di certificazione radice attendibili" e
-"Autori attendibili". Con quel certificato firma il catalogo del pacchetto,
-poi distrugge subito la chiave privata: il certificato non puo' piu' firmare
-nient'altro.
-Nessun driver kernel non Microsoft viene installato. Secure Boot e la firma
-dei driver restano attivi.
-La disinstallazione (Impostazioni -> App installate) rimuove plugin,
-pacchetto driver e certificato.
+The setup assigns Microsoft's WinUSB driver to the tuner, as Zadig did.
+To do so it creates, on this computer only, a certificate valid for code
+signing only, and adds it to "Trusted Root Certification Authorities" and
+"Trusted Publishers". It signs the driver package catalog with it and
+immediately destroys the private key: the certificate cannot sign anything
+else.
+No non-Microsoft kernel driver is installed. Secure Boot and driver
+signature enforcement stay enabled.
+Uninstalling (Settings -> Installed apps) removes the plugin, the driver
+package and the certificate.
 
-Se il driver BDA di prova di questo progetto era installato, il setup lo
-sostituisce sulla chiavetta: la chiavetta funziona in VLC e non piu' nei
-programmi BDA. Il driver BDA si puo' riassegnare da Gestione dispositivi ->
-Aggiorna driver.
+If this project's test BDA driver was installed, the setup replaces it on
+the tuner: the tuner then works in VLC and no longer in BDA programs. The
+BDA driver can be reassigned from Device Manager -> Update driver.
 
-PROBLEMI
-- Registro del setup: C:\Program Files\Xbox One TV Tuner VLC\setup.log
-- Registro di VLC: Strumenti -> Messaggi, dettaglio 2, filtro "xboxtuner".
+TROUBLESHOOTING
+- Setup log: C:\Program Files\Xbox One TV Tuner VLC\setup.log
+- VLC log: Tools -> Messages, verbosity 2, filter "xboxtuner".

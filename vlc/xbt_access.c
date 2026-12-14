@@ -50,7 +50,7 @@ int poll(struct pollfd *, unsigned, int);   /* solo dichiarata: vlc_poll non e' 
 #include "../core/tda18250.h"
 #include "../core/sha256.h"
 
-#define XBT_VLC_VERSION "0.4.0"
+#define XBT_VLC_VERSION "0.4.1"
 
 /*
  * Letture USB: 32 trasferimenti da 56 KB sempre in coda (circa 1,8 MB, oltre
@@ -69,15 +69,30 @@ int poll(struct pollfd *, unsigned, int);   /* solo dichiarata: vlc_poll non e' 
 static int  Open(vlc_object_t *);
 static void Close(vlc_object_t *);
 
-#define FWDIR_TEXT N_("Cartella dei firmware")
-#define FWDIR_LONGTEXT N_("Cartella con dvb-usb-dib0700-1.20.fw e dvb-demod-mn88472-02.fw. " \
-	"Vuota: la cartella del plugin.")
-#define SYS_TEXT N_("Sistema di trasmissione")
-#define SYS_LONGTEXT N_("auto: prova quello scelto nella finestra, poi l'altro (DVB-T/DVB-T2). " \
-	"DVB-C: solo se scelto nella finestra (dvb-c://) o qui.")
+/* Testi in italiano se la lingua dell'interfaccia di Windows e' l'italiano,
+ * altrimenti in inglese (le stringhe del plugin non sono nei cataloghi di VLC). */
+static int lang_it(void)
+{
+	return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN;
+}
+#define TR(it, en) (lang_it() ? (it) : (en))
+
+#define FWDIR_TEXT TR("Cartella dei firmware", "Firmware folder")
+#define FWDIR_LONGTEXT TR( \
+	"Cartella con dvb-usb-dib0700-1.20.fw e dvb-demod-mn88472-02.fw. " \
+	"Vuota: la cartella del plugin.", \
+	"Folder containing dvb-usb-dib0700-1.20.fw and dvb-demod-mn88472-02.fw. " \
+	"Empty: the plugin folder.")
+#define SYS_TEXT TR("Sistema di trasmissione", "Delivery system")
+#define SYS_LONGTEXT TR( \
+	"auto: prova quello scelto nella finestra, poi l'altro (DVB-T/DVB-T2). " \
+	"DVB-C: solo se scelto nella finestra (dvb-c://) o qui.", \
+	"auto: try the one chosen in the dialog, then the other (DVB-T/DVB-T2). " \
+	"DVB-C: only when chosen in the dialog (dvb-c://) or here.")
 
 static const char *const sys_values[] = { "auto", "dvb-t", "dvb-t2", "dvb-c" };
-static const char *const sys_names[] = { N_("Automatico"), "DVB-T", "DVB-T2", "DVB-C" };
+static const char *const sys_names_it[] = { "Automatico", "DVB-T", "DVB-T2", "DVB-C" };
+static const char *const sys_names_en[] = { "Automatic", "DVB-T", "DVB-T2", "DVB-C" };
 
 vlc_module_begin()
 	set_shortname(N_("Xbox One TV Tuner"))
@@ -90,7 +105,7 @@ vlc_module_begin()
 		     "dvbt", "dvbc")
 	add_directory("xbt-fw-dir", NULL, FWDIR_TEXT, FWDIR_LONGTEXT, true)
 	add_string("xbt-system", "auto", SYS_TEXT, SYS_LONGTEXT, false)
-		change_string_list(sys_values, sys_names)
+		change_string_list(sys_values, lang_it() ? sys_names_it : sys_names_en)
 vlc_module_end()
 
 /* Firmware del demodulatore riconosciuti (non ridistribuiti), come xbtprobe. */
@@ -618,10 +633,13 @@ static int Open(vlc_object_t *obj)
 	rc = device_up(access, sys);
 	if (rc) {
 		if (rc == -2)
-			vlc_dialog_display_error(access, _("Xbox One TV Tuner"),
-				_("Firmware del demodulatore mancante o non riconosciuto.\n"
-				  "Copiare %s nella cartella del plugin "
-				  "(o indicare la cartella nelle preferenze: xbt-fw-dir)."),
+			vlc_dialog_display_error(access, "Xbox One TV Tuner",
+				TR("Firmware del demodulatore mancante o non riconosciuto.\n"
+				   "Copiare %s nella cartella del plugin "
+				   "(o indicare la cartella nelle preferenze: xbt-fw-dir).",
+				   "Demodulator firmware missing or not recognised.\n"
+				   "Copy %s into the plugin folder "
+				   "(or set the folder in the preferences: xbt-fw-dir)."),
 				MN88472_FW_NAME);
 		goto error;
 	}
@@ -669,15 +687,21 @@ static int Open(vlc_object_t *obj)
 	if (!locked) {
 		msg_Err(access, "nessun segnale agganciato a %"PRIu64" kHz", q.freq_hz / 1000);
 		if (order[0] == XBT_SYS_DVBC)
-			vlc_dialog_display_error(access, _("Xbox One TV Tuner"),
-				_("Nessun segnale DVB-C a %"PRIu64" kHz (%u baud).\n"
-				  "Controllare frequenza, symbol rate, modulazione e cavo.\n"
-				  "Nota: il DVB-C di questo plugin non e' ancora stato provato "
-				  "su hardware."), q.freq_hz / 1000, q.srate);
+			vlc_dialog_display_error(access, "Xbox One TV Tuner",
+				TR("Nessun segnale DVB-C a %"PRIu64" kHz (%u baud).\n"
+				   "Controllare frequenza, symbol rate, modulazione e cavo.\n"
+				   "Nota: il DVB-C di questo plugin non e' ancora stato provato "
+				   "su hardware.",
+				   "No DVB-C signal at %"PRIu64" kHz (%u baud).\n"
+				   "Check frequency, symbol rate, modulation and cable.\n"
+				   "Note: DVB-C support in this plugin has not been tested "
+				   "on hardware yet."), q.freq_hz / 1000, q.srate);
 		else
-			vlc_dialog_display_error(access, _("Xbox One TV Tuner"),
-				_("Nessun segnale a %"PRIu64" kHz (%u MHz).\n"
-				  "Controllare frequenza, banda e antenna."), q.freq_hz / 1000, q.bw_mhz);
+			vlc_dialog_display_error(access, "Xbox One TV Tuner",
+				TR("Nessun segnale a %"PRIu64" kHz (%u MHz).\n"
+				   "Controllare frequenza, banda e antenna.",
+				   "No signal at %"PRIu64" kHz (%u MHz).\n"
+				   "Check frequency, bandwidth and antenna."), q.freq_hz / 1000, q.bw_mhz);
 		goto error;
 	}
 
