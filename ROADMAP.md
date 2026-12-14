@@ -38,6 +38,7 @@ Il firmware MN88472 è fornito dall'utente (2005 byte, SHA-256 `7c5f7cd2…cb94e
 **Milestone M1 ✅ raggiunta il 14 dic 2026:** file `.ts` riproducibile in VLC da DVB-T **e** DVB-T2, ottenuto su Windows.
 
 ## Fase 2 — Spike architetturale kernel
+> **Stato (14 dic 2026):** su richiesta dell'utente le fasi 2–4 sono state scritte in un unico passo: `driver/` 0.3.0. Opzione **B** (URB WDM) decisa in [ADR-0001](docs/adr/0001-kernel-bda-mingw-wdm.md), perché KMDF non è disponibile nella toolchain mingw-w64. **⚠️ Codice mai eseguito**: le milestone M2–M4 restano da verificare sulla VM di test, nell'ordine sotto: caricamento sotto Driver Verifier, Start con log completo, sintonia da GraphStudioNext, poi le applicazioni. Se gli errori sono troppi, si ripiega sull'opzione SAT>IP user-mode.
 **Dipendenze:** M1 (parziale: almeno fino al passo 1.2.3).
 1. Ambiente: VM o PC dedicato, test-signing, KDNET, Driver Verifier.
 2. Minidriver AVStream "vuoto" con un filtro BDA fittizio (riferimento: concetti di `avshws` e della documentazione BDA).

@@ -9,7 +9,7 @@ Driver **BDA open-source per Windows** (in progetto) per lo **Xbox One Digital T
 ## Obiettivo
 Permettere ad applicazioni BDA (DVBViewer, ProgDVB, MediaPortal e al grafo BDA standard di DirectShow) di rilevare il dispositivo, sintonizzare frequenze di TV digitale terrestre e ricevere il Transport Stream MPEG-2.
 
-## Stato attuale: **Fase 1 iniziata (banco di prova user-mode)**
+## Stato attuale: **M1 raggiunta; driver kernel BDA 0.3.0 scritto, da provare su VM di test**
 
 | Area | Stato |
 |---|---|
@@ -19,7 +19,7 @@ Permettere ad applicazioni BDA (DVBViewer, ProgDVB, MediaPortal e al grafo BDA s
 | Protocollo USB | ✅ ricostruito dal codice; ❓ alcuni comportamenti da misurare |
 | Architettura Windows | ✅ proposta (AVStream BDA + nucleo portabile, banco di prova WinUSB) |
 | Fase 1 — banco di prova WinUSB | 🚧 `tools/xbtprobe` 0.1: firmware bridge, GPIO, identificazione chip — **✅ funzionante sull'hardware reale (14 dic 2026)**. xbtprobe 0.2: firmware demodulatore, sintonia DVB-T/T2, scansione — **✅ 15 multiplex ricevuti (14 DVB-T + 1 DVB-T2) sull'hardware reale**; registrazione `.ts` **✅ riprodotta in VLC (milestone M1 raggiunta)** |
-| Driver kernel BDA | ⛔ non iniziato |
+| Driver kernel BDA | 🚧 `driver/` 0.3.0: AVStream + BDA (filtri tuner e capture), USB con URB WDM, auto DVB-T/T2. Compila con mingw-w64 senza warning; **⚠️ mai eseguito**: primo test su VM con test-signing ([driver/README.md](driver/README.md), [ADR-0001](docs/adr/0001-kernel-bda-mingw-wdm.md)) |
 | DVB-T | supportato dal codice Linux |
 | DVB-T2 | supportato dal codice Linux, con problemi riportati sul campo; in BDA è il punto più incerto |
 | DVB-C | supportato dal codice Linux; fuori dall'ambito iniziale |
@@ -34,6 +34,8 @@ Permettere ad applicazioni BDA (DVBViewer, ProgDVB, MediaPortal e al grafo BDA s
 | [BDA_DESIGN.md](BDA_DESIGN.md) | Topologia BDA, moduli, flussi, DVB-T2 |
 | [ROADMAP.md](ROADMAP.md) | Fasi, milestone, test |
 | [RISKS.md](RISKS.md) | Rischi tecnici, licenze, informazioni mancanti |
+| [driver/README.md](driver/README.md) | Driver kernel: preparazione VM, firma di test, installazione manuale, cosa provare |
+| [docs/adr/0001-kernel-bda-mingw-wdm.md](docs/adr/0001-kernel-bda-mingw-wdm.md) | Decisione: AVStream + WDM/URB con mingw-w64 |
 
 Convenzione: ✅ verificato · 🔶 riportato da terzi · ⚠️ ipotesi · ❓ sconosciuto.
 

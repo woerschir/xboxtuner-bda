@@ -8,14 +8,18 @@ test:
 	@mkdir -p build
 	$(CC) -std=c99 -Wall -Wextra -Werror -o build/test_core tests/test_core.c core/dib0700.c core/dib0700_fw.c core/chipid.c
 	./build/test_core firmware/dvb-usb-dib0700-1.20.fw
-	$(CC) -std=c99 -Wall -Wextra -Werror -o build/test_frontend tests/test_frontend.c $(CORE_FE) -lm
+	$(CC) -std=c99 -Wall -Wextra -Werror -o build/test_frontend tests/test_frontend.c $(CORE_FE)
 	./build/test_frontend $(MN88472_FW)
 
 xbtprobe:
 	$(MAKE) -C tools/xbtprobe package
 
+driver:
+	$(MAKE) -C driver package
+
 clean:
 	rm -rf build
 	$(MAKE) -C tools/xbtprobe clean
+	$(MAKE) -C driver clean
 
-.PHONY: test xbtprobe clean
+.PHONY: test xbtprobe driver clean

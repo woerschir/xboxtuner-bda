@@ -2,7 +2,6 @@
 /*
  * Orchestrazione demod + tuner nell'ordine di dvb-core (vedi frontend.h).
  */
-#include <math.h>
 #include "frontend.h"
 #include "mn88472.h"
 #include "tda18250.h"
@@ -56,22 +55,45 @@ int xbt_fe_sleep(struct xbt_frontend *fe)
 	return r1 ? r1 : r2;
 }
 
+/* log2(x) in virgola fissa Q16, solo aritmetica intera (x > 0). */
+static int64_t ilog2_q16(uint32_t x)
+{
+	int n = 31;
+	uint64_t y;
+	int64_t res;
+	int i;
+
+	while (!(x & (1u << n)))
+		n--;
+	/* mantissa normalizzata in [1, 2) in Q30 */
+	y = n >= 30 ? (uint64_t)x >> (n - 30) : (uint64_t)x << (30 - n);
+	res = (int64_t)n << 16;
+	for (i = 15; i >= 0; i--) {
+		y = (y * y) >> 30;
+		if (y >= (2ull << 30)) {
+			y >>= 1;
+			res |= (int64_t)1 << i;
+		}
+	}
+	return res;
+}
+
 /*
  * mn88472_read_status():
  *   DVB-T, DVB-T2 SISO: 10*log10(65536/v) + 2 dB
  *   DVB-T2 MISO:        10*log10(16384/v) - 6 dB
  * con limite inferiore a 0 come in [THOR] (mn8847x_cnr_millidb()).
- * Usa la virgola mobile: adatto al banco di prova, non al codice kernel.
+ * Solo aritmetica intera (usabile nel driver kernel):
+ * 10*log10(a/v) [mdB] = (log2 a - log2 v) * 10000*log10(2).
  */
 int xbt_cnr_millidb(enum xbt_delsys delsys, uint32_t raw, int miso)
 {
-	double db;
+	int64_t l2, mdb;
+	int t2miso = delsys == XBT_SYS_DVBT2 && miso;
 
 	if (raw == 0)
 		return 0;
-	if (delsys == XBT_SYS_DVBT2 && miso)
-		db = 10.0 * log10(16384.0 / raw) - 6.0;
-	else
-		db = 10.0 * log10(65536.0 / raw) + 2.0;
-	return db <= 0.0 ? 0 : (int)(db * 1000.0);
+	l2 = ilog2_q16(t2miso ? 16384u : 65536u) - ilog2_q16(raw);
+	mdb = l2 * 30103 / (10 * 65536) + (t2miso ? -6000 : 2000);
+	return mdb <= 0 ? 0 : (int)mdb;
 }

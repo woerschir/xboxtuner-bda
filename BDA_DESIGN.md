@@ -3,6 +3,13 @@
 Stato del documento: **proposta di progetto, nessun codice scritto**.
 Legenda: ✅ verificato (codice Linux o documentazione/header Microsoft) · ⚠️ proposta/ipotesi · ❓ da verificare.
 
+> **Implementazione:** `driver/` 0.3.0 segue questo progetto con queste differenze:
+> - due filtri, come §2;
+> - file `device.c`, `kusb.c`, `tuner_filter.c`, `capture_filter.c`;
+> - rilevamento T/T2 con la strategia 1 di §5, più l'id 12 sperimentale per il PLP;
+> - forza in percentuale, non in mdB (vedi [ADR-0001](docs/adr/0001-kernel-bda-mingw-wdm.md));
+> - log su DbgPrintEx + `%SystemRoot%\Temp\xboxtuner.log` invece di WPP.
+
 ## 1. Obiettivi e non-obiettivi
 
 **Obiettivi**
