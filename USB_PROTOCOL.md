@@ -99,7 +99,7 @@ risposta (big-endian, 4×u32):
   [12..15] fwtype
 ```
 ✅ **Rilevamento stato freddo/caldo**: `dib0700_identify_state()` considera il dispositivo "freddo" (firmware da caricare) se il trasferimento restituisce `≤ 0` byte, cioè errore o stall.
-⚠️ Su Windows occorre verificare come appare la mancata risposta del ROM (STALL? timeout?). Influisce sul tempo di avvio.
+✅ **Misurato su Windows (Fase 1)**: a freddo la richiesta fallisce **subito** con `ERROR_GEN_FAILURE` (Win32 31, tipico di uno STALL), senza attendere il timeout. Dopo il firmware la risposta è `hw=0x00000066 rom=0x00000011 ram=0x00010200 tipo=0x00000000`.
 
 ### 4.2 Download firmware — `dib0700_download_firmware()` (riga 507)
 Per ogni record del file `.fw` (parser `dvb_usb_get_hexline()`, `dvb-usb-firmware.c:124`):
@@ -158,6 +158,7 @@ Solo se `fw_version >= 0x10201`:
 OUT data = { 0x00, n_ts_packets >> 8, n_ts_packets & 0xFF }
 ```
 Default Linux: `nb_packet_buffer_size = 21` pacchetti TS, cioè 3948 byte per trasferimento.
+✅ **Misurato**: il firmware 1.20 riporta `ram = 0x00010200` < `0x10201`, quindi su questo dispositivo **`SET_USB_XFER_LEN` NON viene usato**. Linux usa allora buffer multipli di 512: `((188·21 + 94) / 512)·512 = 3584` byte per URB.
 
 ### 4.7 `ENABLE_VIDEO` (0x0F) — `dib0700_streaming_ctrl()` (riga 583)
 ```
@@ -209,7 +210,7 @@ Dettagli dei passi 6–10 in LINUX_DRIVER_ANALYSIS.md.
 ## 7. Lacune da colmare sperimentalmente
 
 1. ✅ Descrittore USB completo: risolto nella Fase 0 (§1.1).
-2. ❓ Comportamento di `GET_VERSION` a freddo (STALL o timeout).
-3. ❓ Valore effettivo di `fw_version` dopo il caricamento della 1.20.
+2. ✅ `GET_VERSION` a freddo: errore immediato (Fase 1).
+3. ✅ `fw_version` = `0x00010200` (Fase 1).
 4. ❓ Segnalazione degli errori/NAK I²C da parte del firmware.
 5. ❓ Comportamento dopo suspend/resume o reset della porta (il firmware RAM è perso? Presumibilmente sì, ⚠️).

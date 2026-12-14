@@ -48,7 +48,7 @@ GPIO usati dal dispositivo Xbox ([UP] `dib0700_devices.c:xbox_one_attach()`, val
 - ✅ Istanziato in `xbox_one_attach()` come client I²C `"mn88472"` all'indirizzo **0x18** (7 bit).
 - ✅ Il chip risponde su **tre indirizzi I²C**, uno per banco di registri: `0x18` (banco 0, DVB-T), `0x1A` (banco 1, DVB-C), `0x1C` (banco 2, DVB-T2/comune). Fonte: [UP] `mn88472.c:mn88472_probe()`, commento: *"Used addresses are 0x18, 0x1a and 0x1c"*. I nomi dei banchi seguono [THOR] `mn88472_priv.h`.
 - ✅ Vincolo: il banco 2 (0x1C) **non supporta I/O sequenziale**, solo letture/scritture di un registro alla volta ([UP] commento in `mn88472_probe()`).
-- ✅ Chip ID: registro `0xFF` del banco 2 deve valere `0x02` ([UP] `mn88472_probe()`).
+- ✅ Chip ID: registro `0xFF` del banco 2 deve valere `0x02` ([UP] `mn88472_probe()`). **Misurato: `0x02`** (Fase 1). Dopo il reset, il registro di stato firmware `0x18:0xF5` vale `0x21` (bit0 = 1: firmware da caricare).
 - ✅ Standard dichiarati dal driver: `SYS_DVBT`, `SYS_DVBT2`, `SYS_DVBC_ANNEX_A` ([UP] `mn88472_ops.delsys`). **Nessun supporto ATSC.**
 - ✅ Configurazione specifica Xbox ([UP] `xbox_one_attach()`):
   - `xtal = 20500000` (cristallo/clock 20,5 MHz)
@@ -62,7 +62,7 @@ GPIO usati dal dispositivo Xbox ([UP] `dib0700_devices.c:xbox_one_attach()`, val
 
 - ✅ Istanziato in `xbox_one_attach()` come client I²C `"tda18250"` all'indirizzo **0x60**, sullo **stesso bus I²C del bridge** (nessun I²C gate: `mn88472_ops` non definisce `i2c_gate_ctrl`).
 - ✅ Identificazione ([UP] `tda18250.c:tda18250_probe()`): registri 0x00..0x02. ID1 = `0xC7` (master) o `0x47` (slave), ID2 = `0x4A`, ID3 = `0x20` (TDA18250**A**HN) o `0x21` (TDA18250**B**HN).
-- 🔶 Il wiki LinuxTV riporta la variante **TDA18250BHN**. Il valore esatto sarà letto nel primo esperimento su Windows.
+- ✅ **Misurato (Fase 1, 14 dic 2026)**: ID `C7 4A 21` = **TDA18250BHN, master**, coerente con il wiki LinuxTV.
 - ✅ Configurazione Xbox ([UP] `xbox_one_attach()`):
   - cristallo **27 MHz** (`TDA18250_XTAL_FREQ_27MHZ`)
   - `loopthrough = true`
@@ -117,7 +117,7 @@ Analisi strutturale del firmware DiB0700 (eseguita in questa indagine, script Py
 ## 6. Informazioni mancanti
 
 1. ✅ **Risolto (Fase 0)**: descrittore USB completo, vedi USB_PROTOCOL.md §1.1.
-2. ❓ Versione effettiva del firmware RAM riportata da `REQUEST_GET_VERSION` (influenza `SET_USB_XFER_LEN`, vedi USB_PROTOCOL.md).
-3. ❓ Variante esatta del tuner (A/B, master/slave).
+2. ✅ Risolto (Fase 1): dopo il caricamento di `dvb-usb-dib0700-1.20.fw`, `GET_VERSION` restituisce hw=`0x66`, rom=`0x11`, ram=`0x00010200`, tipo=`0`.
+3. ✅ Risolto (Fase 1): TDA18250**B**HN/**M**.
 4. ❓ Presenza di altri componenti sulla PCB (EEPROM, LNA, alimentazione) e loro ruolo. Il driver usa `bus_mode=1` ("frontend bus"), il che implica l'esistenza di un bus "eeprom" (`bus_mode=0`) mai usato per questo dispositivo.
 5. ❓ Datasheet di tutti e tre i chip.
