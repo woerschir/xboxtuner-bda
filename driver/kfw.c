@@ -50,7 +50,7 @@ NTSTATUS xbt_load_file(const WCHAR *name, UCHAR **data, SIZE_T *size)
 		goto out;
 	}
 	len = (ULONG)fsi.EndOfFile.QuadPart;
-	buf = ExAllocatePoolWithTag(NonPagedPool, len, XBT_POOL_TAG);
+	buf = ExAllocatePoolWithTag(NonPagedPoolNx, len, XBT_POOL_TAG);
 	if (!buf) {
 		st = STATUS_INSUFFICIENT_RESOURCES;
 		goto out;

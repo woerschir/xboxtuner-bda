@@ -63,7 +63,7 @@ static NTSTATUS tuner_create(PKSFILTER filter, PIRP irp)
 	int i;
 
 	(void)irp;
-	c = ExAllocatePoolWithTag(NonPagedPool, sizeof(*c), XBT_POOL_TAG);
+	c = ExAllocatePoolWithTag(NonPagedPoolNx, sizeof(*c), XBT_POOL_TAG);
 	if (!c)
 		return STATUS_INSUFFICIENT_RESOURCES;
 	RtlZeroMemory(c, sizeof(*c));

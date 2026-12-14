@@ -190,7 +190,7 @@ static NTSTATUS get_config_descriptor(struct xbt_dev *dev)
 		return st;
 	if (u.UrbControlDescriptorRequest.TransferBufferLength != total)
 		return STATUS_DEVICE_DATA_ERROR;
-	full = ExAllocatePoolWithTag(NonPagedPool, total, XBT_POOL_TAG);
+	full = ExAllocatePoolWithTag(NonPagedPoolNx, total, XBT_POOL_TAG);
 	if (!full)
 		return STATUS_INSUFFICIENT_RESOURCES;
 	RtlCopyMemory(full, dev->usb.xfer, total);
@@ -209,7 +209,7 @@ NTSTATUS xbt_usb_open(struct xbt_dev *dev)
 	ULONG i;
 
 	if (!dev->usb.xfer) {
-		dev->usb.xfer = ExAllocatePoolWithTag(NonPagedPool, XBT_XFER_BUFSZ, XBT_POOL_TAG);
+		dev->usb.xfer = ExAllocatePoolWithTag(NonPagedPoolNx, XBT_XFER_BUFSZ, XBT_POOL_TAG);
 		if (!dev->usb.xfer)
 			return STATUS_INSUFFICIENT_RESOURCES;
 	}
@@ -346,8 +346,8 @@ NTSTATUS xbt_usb_ts_alloc(struct xbt_dev *dev)
 
 		r->dev = dev;
 		r->irp = IoAllocateIrp(stack, FALSE);
-		r->urb = ExAllocatePoolWithTag(NonPagedPool, sizeof(URB), XBT_POOL_TAG);
-		r->buf = ExAllocatePoolWithTag(NonPagedPool, XBT_TS_REQSZ, XBT_POOL_TAG);
+		r->urb = ExAllocatePoolWithTag(NonPagedPoolNx, sizeof(URB), XBT_POOL_TAG);
+		r->buf = ExAllocatePoolWithTag(NonPagedPoolNx, XBT_TS_REQSZ, XBT_POOL_TAG);
 		if (!r->irp || !r->urb || !r->buf) {
 			xbt_usb_ts_free(dev);
 			return STATUS_INSUFFICIENT_RESOURCES;

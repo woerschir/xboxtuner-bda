@@ -626,7 +626,7 @@ static NTSTATUS dev_add(PKSDEVICE ks)
 	struct xbt_dev *dev;
 	NTSTATUS st;
 
-	dev = ExAllocatePoolWithTag(NonPagedPool, sizeof(*dev), XBT_POOL_TAG);
+	dev = ExAllocatePoolWithTag(NonPagedPoolNx, sizeof(*dev), XBT_POOL_TAG);
 	if (!dev)
 		return STATUS_INSUFFICIENT_RESOURCES;
 	RtlZeroMemory(dev, sizeof(*dev));
@@ -694,7 +694,7 @@ static NTSTATUS dev_start(PKSDEVICE ks, PIRP irp, PCM_RESOURCE_LIST tr, PCM_RESO
 		return st;
 	xbt_usb_make_hal(dev, &dev->hal);
 	if (!dev->ring.buf) {
-		dev->ring.buf = ExAllocatePoolWithTag(NonPagedPool, XBT_RING_SIZE, XBT_POOL_TAG);
+		dev->ring.buf = ExAllocatePoolWithTag(NonPagedPoolNx, XBT_RING_SIZE, XBT_POOL_TAG);
 		if (!dev->ring.buf)
 			return STATUS_INSUFFICIENT_RESOURCES;
 	}
