@@ -8,22 +8,52 @@
 # Requisiti: Windows 10/11 x64, PowerShell da amministratore, WDK installato
 #            (Inf2Cat.exe e signtool.exe). Eseguire dalla cartella del pacchetto.
 
+# Percorsi espliciti facoltativi, se la ricerca automatica non trova gli strumenti:
+#   .\sign-test.ps1 -Inf2Cat 'C:\...\Inf2Cat.exe' -SignTool 'C:\...\signtool.exe'
+param([string]$Inf2Cat = '', [string]$SignTool = '')
+
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $here
 $subject = 'CN=xboxtuner-bda TEST (non per distribuzione)'
 
-function Find-Tool($name) {
-    $kits = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
-    $hit = Get-ChildItem -Path $kits -Recurse -Filter $name -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -match '\\x64\\|\\x86\\' } |
-        Sort-Object FullName -Descending | Select-Object -First 1
-    if (-not $hit) { throw "$name non trovato: installare il WDK (Windows Driver Kit)." }
-    return $hit.FullName
+# Il driver e' compilato per x64: su Windows ARM64 (per esempio una VM su Mac
+# con Apple Silicon) non puo' caricarsi in nessun caso.
+$arch = $env:PROCESSOR_ARCHITECTURE
+if ($env:PROCESSOR_ARCHITEW6432) { $arch = $env:PROCESSOR_ARCHITEW6432 }
+if ($arch -ne 'AMD64') {
+    throw "Windows $arch rilevato: il driver xboxtuner.sys e' solo x64 (AMD64). Serve una VM Windows x64."
 }
 
-$inf2cat  = Find-Tool 'Inf2Cat.exe'
-$signtool = Find-Tool 'signtool.exe'
+function Find-Tool([string]$name, [string]$given) {
+    if ($given) {
+        if (Test-Path $given) { return (Resolve-Path $given).Path }
+        throw "$name indicato ma non trovato: $given"
+    }
+    # 1) gia' nel PATH (per esempio da un "Developer PowerShell")
+    $cmd = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { return $cmd.Source }
+    # 2) tutte le cartelle Windows Kits (WDK/SDK installano in posti diversi
+    #    secondo la versione: bin\<versione>\x86, bin\x86, Tools\...)
+    $roots = @("${env:ProgramFiles(x86)}\Windows Kits", "$env:ProgramFiles\Windows Kits") |
+        Where-Object { Test-Path $_ }
+    $hits = foreach ($r in $roots) {
+        Get-ChildItem -Path $r -Recurse -Filter $name -ErrorAction SilentlyContinue
+    }
+    $hits = @($hits | Where-Object { $_.FullName -notmatch '\\arm(64)?\\' })
+    if ($hits.Count -eq 0) {
+        throw "$name non trovato sotto 'Windows Kits'. Verificare l'installazione del WDK " +
+              "(e dei Windows SDK Signing Tools per signtool) o passare -Inf2Cat/-SignTool."
+    }
+    # preferenza: x64, poi x86, poi il resto; a parita' la versione piu' recente
+    $best = $hits | Sort-Object @{ Expression = {
+            if ($_.FullName -match '\\x64\\') { 0 } elseif ($_.FullName -match '\\x86\\') { 1 } else { 2 } } },
+        @{ Expression = { $_.FullName }; Descending = $true } | Select-Object -First 1
+    return $best.FullName
+}
+
+$inf2cat  = Find-Tool 'Inf2Cat.exe' $Inf2Cat
+$signtool = Find-Tool 'signtool.exe' $SignTool
 Write-Host "Inf2Cat : $inf2cat"
 Write-Host "signtool: $signtool"
 
