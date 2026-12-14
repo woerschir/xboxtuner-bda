@@ -2,12 +2,13 @@
 WINCC   ?= x86_64-w64-mingw32-gcc
 CFLAGS  ?= -std=c99 -O2 -Wall -Wextra -Werror
 LDFLAGS ?= -static
-LIBS     = -lwinusb -lsetupapi
+LIBS     = -lwinusb -lsetupapi -lwinmm
 
 ROOT  = ../..
-SRCS  = main.c hal_winusb.c $(ROOT)/core/dib0700.c $(ROOT)/core/dib0700_fw.c $(ROOT)/core/chipid.c
+CORE  = dib0700.c dib0700_fw.c chipid.c mn88472.c tda18250.c frontend.c ts_stats.c ts_sdt.c sha256.c
+SRCS  = main.c hal_winusb.c $(addprefix $(ROOT)/core/,$(CORE))
 OUT   = bin/xbtprobe.exe
-PKG   = bin/xbtprobe-fase1
+PKG   = bin/xbtprobe-fase2
 
 all: $(OUT)
 
@@ -19,7 +20,7 @@ package: $(OUT)
 	rm -rf $(PKG) $(PKG).zip
 	mkdir -p $(PKG)
 	cp $(OUT) README.md $(ROOT)/firmware/dvb-usb-dib0700-1.20.fw $(ROOT)/firmware/LICENSE.dib0700 $(PKG)/
-	cd bin && zip -q -r xbtprobe-fase1.zip xbtprobe-fase1 && rm -rf xbtprobe-fase1
+	cd bin && zip -q -r xbtprobe-fase2.zip xbtprobe-fase2 && rm -rf xbtprobe-fase2
 
 clean:
 	rm -rf bin

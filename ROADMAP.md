@@ -25,6 +25,13 @@ Principio guida: **validare ogni ipotesi in user mode prima di scrivere codice k
 3. Confronto byte-per-byte delle sequenze I²C con la traccia Linux della fase 0.
 **Stato (13 dic 2026):** scritto `tools/xbtprobe` per i passi 2.1–2.3 (fino all'identificazione dei chip). Test unitari del nucleo superati.
 **Risultato hardware (14 dic 2026, xbtprobe 0.1.0):** ✅ passi 2.1–2.3 riusciti al primo tentativo: freddo rilevato, firmware avviato (fw 1.20.0 = `0x10200`), GPIO ok, MN88472 (ID 0x02) e TDA18250BHN/M riconosciuti.
+**Stato (14 dic 2026, xbtprobe 0.2.0):** scritti i passi 2.4–2.7 (solo DVB-T/T2):
+- nucleo `core/mn88472.c` (firmware, set_frontend T/T2 con PLP, stato e statistiche), `core/tda18250.c` (init, calibrazione, set_params) e `core/frontend.c` (ordine di dvb-core);
+- `core/ts_stats.c` (sincronismo, CC, TEI, PID) e `core/ts_sdt.c` (nomi dei servizi dalla SDT, con CRC) come verifica end-to-end senza strumenti esterni;
+- comandi `probe`, `scan`, `tune` e `record` in `xbtprobe`;
+- test unitari con un simulatore dei registri I²C superati.
+
+Non ancora eseguito sull'hardware. Il firmware MN88472 è fornito dall'utente (2005 byte, SHA-256 `7c5f7cd2…cb94e`, copia da Armbian), mai ridistribuito.
 **Milestone M1:** file `.ts` riproducibile in VLC da DVB-T **e** DVB-T2, ottenuto su Windows.
 
 ## Fase 2 — Spike architetturale kernel

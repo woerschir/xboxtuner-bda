@@ -64,6 +64,18 @@ int dib0700_i2c_xfer(const xbt_hal *hal, struct xbt_i2c_msg *msgs, int num);
 int xbt_i2c_read_regs(const xbt_hal *hal, uint8_t addr, uint8_t reg,
 		      uint8_t *val, uint16_t count);
 int xbt_i2c_write_reg(const xbt_hal *hal, uint8_t addr, uint8_t reg, uint8_t val);
+/*
+ * Scrittura sequenziale {reg, val[0..count-1]} in un unico messaggio I2C,
+ * come regmap_bulk_write()/regmap_noinc_write() su bus I2C (count <= 62).
+ */
+int xbt_i2c_write_regs(const xbt_hal *hal, uint8_t addr, uint8_t reg,
+		       const uint8_t *val, uint16_t count);
+/*
+ * Lettura-modifica-scrittura come regmap_write_bits() (scrive sempre) o
+ * regmap_update_bits() (scrive solo se il valore cambia): force = 1 / 0.
+ */
+int xbt_i2c_update_bits(const xbt_hal *hal, uint8_t addr, uint8_t reg,
+			uint8_t mask, uint8_t val, int force);
 
 /* Sequenza GPIO di xbox_one_attach(): alimentazione FE + reset demod. */
 int xbt_xbox_power_on_reset(const xbt_hal *hal);

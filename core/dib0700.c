@@ -19,6 +19,7 @@ const char *xbt_strerror(int err)
 	case XBT_ESHORT:  return "trasferimento incompleto";
 	case XBT_ENODEV:  return "chip non riconosciuto";
 	case XBT_EFORMAT: return "file firmware non valido";
+	case XBT_ETIMEDOUT: return "timeout del chip";
 	default:          return "errore sconosciuto";
 	}
 }
@@ -159,6 +160,35 @@ int xbt_i2c_write_reg(const xbt_hal *hal, uint8_t addr, uint8_t reg, uint8_t val
 	struct xbt_i2c_msg msg = { addr, 0, 2, b };
 
 	return dib0700_i2c_xfer(hal, &msg, 1);
+}
+
+int xbt_i2c_write_regs(const xbt_hal *hal, uint8_t addr, uint8_t reg,
+		       const uint8_t *val, uint16_t count)
+{
+	uint8_t b[DIB0700_I2C_MAX_LEN];
+	struct xbt_i2c_msg msg = { addr, 0, 0, b };
+
+	if (count == 0 || count + 1u > sizeof(b) || !val)
+		return XBT_EINVAL;
+	b[0] = reg;
+	memcpy(&b[1], val, count);
+	msg.len = (uint16_t)(count + 1u);
+	return dib0700_i2c_xfer(hal, &msg, 1);
+}
+
+int xbt_i2c_update_bits(const xbt_hal *hal, uint8_t addr, uint8_t reg,
+			uint8_t mask, uint8_t val, int force)
+{
+	uint8_t old, nv;
+	int ret;
+
+	ret = xbt_i2c_read_regs(hal, addr, reg, &old, 1);
+	if (ret)
+		return ret;
+	nv = (uint8_t)((old & ~mask) | (val & mask));
+	if (!force && nv == old)
+		return XBT_OK;
+	return xbt_i2c_write_reg(hal, addr, reg, nv);
 }
 
 int xbt_xbox_power_on_reset(const xbt_hal *hal)

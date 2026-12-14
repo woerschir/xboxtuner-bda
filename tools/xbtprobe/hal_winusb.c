@@ -34,6 +34,19 @@ void winusb_log(void *ctx, const char *fmt, ...)
 	}
 }
 
+void winusb_logfile(void *ctx, const char *fmt, ...)
+{
+	struct winusb_dev *dev = ctx;
+	va_list ap;
+
+	if (dev && dev->logfile) {
+		va_start(ap, fmt);
+		vfprintf(dev->logfile, fmt, ap);
+		va_end(ap);
+		fflush(dev->logfile);
+	}
+}
+
 static int ctrl(void *ctx, uint8_t type, uint8_t req, uint16_t value,
 		uint16_t index, uint8_t *data, uint16_t len)
 {
@@ -185,4 +198,106 @@ void winusb_close(struct winusb_dev *dev)
 		CloseHandle(dev->file);
 		dev->file = INVALID_HANDLE_VALUE;
 	}
+}
+
+static DWORD stream_submit(struct winusb_stream *s, int i)
+{
+	ResetEvent(s->ov[i].hEvent);
+	if (!WinUsb_ReadPipe(s->dev->usb, s->pipe, s->buf[i], s->bufsize, NULL, &s->ov[i])) {
+		DWORD e = GetLastError();
+		if (e != ERROR_IO_PENDING)
+			return e;
+	}
+	s->pending[i] = 1;
+	return 0;
+}
+
+DWORD winusb_stream_start(struct winusb_stream *s, struct winusb_dev *dev, UCHAR pipe,
+			  ULONG bufsize, int nbufs)
+{
+	ULONG zero = 0;
+	DWORD e;
+	int i;
+
+	memset(s, 0, sizeof(*s));
+	if (nbufs < 1 || nbufs > WINUSB_STREAM_MAXBUF || bufsize == 0 || bufsize % 512)
+		return ERROR_INVALID_PARAMETER;
+	s->dev = dev;
+	s->pipe = pipe;
+	s->bufsize = bufsize;
+	s->n = nbufs;
+	/* nessun timeout sui singoli trasferimenti: il timeout e' gestito in _next() */
+	WinUsb_SetPipePolicy(dev->usb, pipe, PIPE_TRANSFER_TIMEOUT, sizeof(zero), &zero);
+	WinUsb_ResetPipe(dev->usb, pipe);
+	for (i = 0; i < nbufs; i++) {
+		s->buf[i] = malloc(bufsize);
+		s->ov[i].hEvent = CreateEventA(NULL, TRUE, FALSE, NULL);
+		if (!s->buf[i] || !s->ov[i].hEvent) {
+			winusb_stream_stop(s);
+			return ERROR_NOT_ENOUGH_MEMORY;
+		}
+	}
+	for (i = 0; i < nbufs; i++) {
+		e = stream_submit(s, i);
+		if (e) {
+			winusb_stream_stop(s);
+			return e;
+		}
+	}
+	return 0;
+}
+
+int winusb_stream_next(struct winusb_stream *s, DWORD timeout_ms, const UCHAR **data,
+		       ULONG *len, DWORD *err)
+{
+	ULONG got = 0;
+	DWORD e;
+	int i;
+
+	*err = 0;
+	if (s->owned) {   /* il chiamante ha finito con il buffer precedente: rimetterlo in coda */
+		s->owned = 0;
+		e = stream_submit(s, s->head);
+		s->head = (s->head + 1) % s->n;
+		if (e) {
+			*err = e;
+			return -1;
+		}
+	}
+	i = s->head;
+	if (!s->pending[i]) {
+		*err = ERROR_INVALID_STATE;
+		return -1;
+	}
+	if (WaitForSingleObject(s->ov[i].hEvent, timeout_ms) == WAIT_TIMEOUT)
+		return 0;
+	s->pending[i] = 0;
+	if (!WinUsb_GetOverlappedResult(s->dev->usb, &s->ov[i], &got, FALSE)) {
+		*err = GetLastError();
+		return -1;
+	}
+	*data = s->buf[i];
+	*len = got;
+	s->owned = 1;
+	return 1;
+}
+
+void winusb_stream_stop(struct winusb_stream *s)
+{
+	ULONG got;
+	int i;
+
+	if (s->dev && s->dev->usb)
+		WinUsb_AbortPipe(s->dev->usb, s->pipe);
+	for (i = 0; i < s->n; i++) {
+		if (s->pending[i])
+			WinUsb_GetOverlappedResult(s->dev->usb, &s->ov[i], &got, TRUE);
+		s->pending[i] = 0;
+		if (s->ov[i].hEvent)
+			CloseHandle(s->ov[i].hEvent);
+		s->ov[i].hEvent = NULL;
+		free(s->buf[i]);
+		s->buf[i] = NULL;
+	}
+	s->n = 0;
 }

@@ -21,6 +21,7 @@
 #define XBT_ESHORT     (-61)  /* trasferimento piu' corto del previsto */
 #define XBT_ENODEV     (-19)  /* chip/dispositivo non riconosciuto */
 #define XBT_EFORMAT    (-84)  /* file firmware non valido */
+#define XBT_ETIMEDOUT  (-110) /* il chip non ha segnalato il completamento */
 
 typedef struct xbt_hal {
 	void *ctx;
