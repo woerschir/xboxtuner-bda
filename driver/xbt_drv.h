@@ -21,7 +21,7 @@
 #include "../core/mn88472.h"
 #include "../core/tda18250.h"
 
-#define XBT_DRV_VERSION "0.3.1"
+#define XBT_DRV_VERSION "0.3.2"
 
 /* ------------------------------------------------------------------ log */
 void xbt_klog_init(void);
@@ -80,7 +80,9 @@ struct xbt_ring {
 	UCHAR *buf;
 	ULONG head, tail, used;
 	KSPIN_LOCK lock;
-	ULONGLONG bytes_in, bytes_out, dropped;
+	ULONGLONG bytes_in, bytes_out, dropped, unsynced;
+	UCHAR part[188];                   /* pacchetto TS incompleto fra due URB */
+	ULONG partlen;
 };
 
 void xbt_ring_reset(struct xbt_ring *r);

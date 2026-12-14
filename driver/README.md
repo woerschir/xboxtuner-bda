@@ -1,8 +1,8 @@
-# Driver BDA kernel — Xbox One Digital TV Tuner (045E:02D5) — v0.3.1 sperimentale
+# Driver BDA kernel — Xbox One Digital TV Tuner (045E:02D5) — v0.3.2 sperimentale
 
 > ⚠️ **Codice kernel mai eseguito finora.** Compila senza warning con mingw-w64, ma un errore in un driver kernel provoca una **schermata blu**. Va provato **solo su una VM o un PC di test**, mai sulla macchina di lavoro. Nessuno script installa il driver: ogni passo è manuale (regola di progetto n. 10).
 
-## Contenuto del pacchetto (`xboxtuner-driver-0.3.1.zip`)
+## Contenuto del pacchetto (`xboxtuner-driver-0.3.2.zip`)
 
 | File | Ruolo |
 |---|---|
@@ -74,6 +74,6 @@ Decisioni e limiti: vedi [ADR-0001](../docs/adr/0001-kernel-bda-mingw-wdm.md) e 
 
 ```
 make -C driver            # bin/xboxtuner.sys
-make -C driver package    # bin/xboxtuner-driver-0.3.1.zip
+make -C driver package    # bin/xboxtuner-driver-0.3.2.zip
 ```
 Serve `mingw-w64` (x86_64), `python3` e `zip`. Non servono WDK né Visual Studio per compilare. Il WDK serve solo per la firma sulla macchina di test.

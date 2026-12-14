@@ -55,20 +55,19 @@ void xbt_ring_reset(struct xbt_ring *r)
 
 	KeAcquireSpinLock(&r->lock, &irql);
 	r->head = r->tail = r->used = 0;
+	r->bytes_in = r->bytes_out = r->dropped = r->unsynced = 0;
+	r->partlen = 0;
 	KeReleaseSpinLock(&r->lock, irql);
 }
 
-void xbt_ring_push(struct xbt_ring *r, const UCHAR *data, ULONG len)
+/* Con r->lock acquisito; len multiplo di 188. */
+static void ring_write(struct xbt_ring *r, const UCHAR *data, ULONG len)
 {
-	KIRQL irql;
 	ULONG first;
 
-	KeAcquireSpinLock(&r->lock, &irql);
-	r->bytes_in += len;
 	if (len > XBT_RING_SIZE - r->used) {
-		/* consumatore troppo lento: si scarta il blocco nuovo intero */
+		/* consumatore troppo lento: si scartano pacchetti interi */
 		r->dropped += len;
-		KeReleaseSpinLock(&r->lock, irql);
 		return;
 	}
 	first = XBT_RING_SIZE - r->head;
@@ -78,6 +77,55 @@ void xbt_ring_push(struct xbt_ring *r, const UCHAR *data, ULONG len)
 	RtlCopyMemory(r->buf, data + first, len - first);
 	r->head = (r->head + len) % XBT_RING_SIZE;
 	r->used += len;
+}
+
+/*
+ * Il bridge consegna un flusso di byte: i blocchi bulk non sono per forza
+ * multipli di 188 e il primo blocco dopo ENABLE_VIDEO puo' iniziare a meta'
+ * pacchetto. Nel ring entrano solo pacchetti TS interi che iniziano con 0x47,
+ * cosi' ogni frame KS (188*312 byte) inizia con un byte di sincronismo.
+ */
+void xbt_ring_push(struct xbt_ring *r, const UCHAR *data, ULONG len)
+{
+	KIRQL irql;
+
+	KeAcquireSpinLock(&r->lock, &irql);
+	r->bytes_in += len;
+	while (len) {
+		if (r->partlen) {
+			ULONG n = 188 - r->partlen;
+
+			if (n > len)
+				n = len;
+			RtlCopyMemory(r->part + r->partlen, data, n);
+			r->partlen += n;
+			data += n;
+			len -= n;
+			if (r->partlen == 188) {
+				if (r->part[0] == 0x47)
+					ring_write(r, r->part, 188);
+				else
+					r->unsynced += 188;
+				r->partlen = 0;
+			}
+		} else if (data[0] != 0x47) {
+			r->unsynced++;          /* fuori sincronismo: si cerca il prossimo 0x47 */
+			data++;
+			len--;
+		} else if (len < 188) {
+			RtlCopyMemory(r->part, data, len);
+			r->partlen = len;
+			len = 0;
+		} else {
+			ULONG k = 1;
+
+			while ((k + 1) * 188 <= len && data[k * 188] == 0x47)
+				k++;
+			ring_write(r, data, k * 188);
+			data += k * 188;
+			len -= k * 188;
+		}
+	}
 	KeReleaseSpinLock(&r->lock, irql);
 }
 
@@ -500,8 +548,9 @@ void xbt_dev_stream_stop(struct xbt_dev *dev)
 	KeAcquireSpinLock(&dev->pin_lock, &irql);
 	dev->cap_pin = NULL;
 	KeReleaseSpinLock(&dev->pin_lock, irql);
-	KLOG("streaming fermato: ricevuti %I64u byte, consegnati %I64u, scartati %I64u",
-	     dev->ring.bytes_in, dev->ring.bytes_out, dev->ring.dropped);
+	KLOG("streaming fermato: ricevuti %I64u byte, consegnati %I64u, scartati %I64u, "
+	     "fuori sincronismo %I64u",
+	     dev->ring.bytes_in, dev->ring.bytes_out, dev->ring.dropped, dev->ring.unsynced);
 }
 
 /* ------------------------------------------------------- thread di lavoro */
