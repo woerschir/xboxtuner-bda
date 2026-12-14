@@ -50,7 +50,7 @@ PKG = bin/xboxtuner-driver-$(shell sed -n 's/.*XBT_DRV_VERSION "\(.*\)"/\1/p' xb
 package: bin/xboxtuner.sys
 	rm -rf $(PKG) $(PKG).zip
 	mkdir -p $(PKG)
-	cp bin/xboxtuner.sys xboxtuner.inf sign-test.ps1 README.md $(PKG)/
+	cp bin/xboxtuner.sys xboxtuner.inf $(wildcard sign-test.ps1 README.md) $(PKG)/
 	cp ../firmware/dvb-usb-dib0700-1.20.fw ../firmware/LICENSE.dib0700 $(PKG)/
 	cp ../LICENSE $(PKG)/LICENSE.txt 2>/dev/null || true
 	cd bin && zip -q -r $(notdir $(PKG)).zip $(notdir $(PKG)) && rm -rf $(notdir $(PKG))

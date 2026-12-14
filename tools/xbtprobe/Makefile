@@ -19,7 +19,7 @@ $(OUT): $(SRCS) hal_winusb.h $(wildcard $(ROOT)/core/*.h)
 package: $(OUT)
 	rm -rf $(PKG) $(PKG).zip
 	mkdir -p $(PKG)
-	cp $(OUT) README.md $(ROOT)/firmware/dvb-usb-dib0700-1.20.fw $(ROOT)/firmware/LICENSE.dib0700 $(PKG)/
+	cp $(OUT) $(wildcard README.md) $(ROOT)/firmware/dvb-usb-dib0700-1.20.fw $(ROOT)/firmware/LICENSE.dib0700 $(PKG)/
 	cd bin && zip -q -r xbtprobe-fase2.zip xbtprobe-fase2 && rm -rf xbtprobe-fase2
 
 clean:

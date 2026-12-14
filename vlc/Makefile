@@ -35,7 +35,7 @@ $(HELPER): setup/xbt-setup.c $(ROOT)/core/sha256.c $(ROOT)/core/sha256.h
 	$(WINCC) $(HCFLAGS) -o $@ setup/xbt-setup.c $(ROOT)/core/sha256.c $(HLIBS)
 
 # Setup.exe unico (NSIS 3: apt install nsis).
-setup: $(OUT) $(HELPER) setup/installer.nsi setup/README.txt setup/LEGGIMI.txt setup/GPL-2.0.txt
+setup: $(OUT) $(HELPER) setup/installer.nsi setup/GPL-2.0.txt $(wildcard setup/README.txt setup/LEGGIMI.txt)
 	cd setup && makensis -V2 -DVERSION=$(VER) -DOUTFILE=../$(SETUP) installer.nsi
 	@ls -l $(SETUP)
 

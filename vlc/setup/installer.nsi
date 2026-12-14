@@ -82,9 +82,18 @@ Page custom FirmwarePage FirmwarePageLeave
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "$(S_RunVlc)"
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchVlc
+; Le istruzioni sono facoltative: senza README.txt/LEGGIMI.txt il setup si
+; compila lo stesso (pacchetto sorgente senza documentazione).
+!if /FileExists "README.txt"
+!if /FileExists "LEGGIMI.txt"
+  !define HAVE_README
+!endif
+!endif
+!ifdef HAVE_README
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\$(S_ReadmeFile)"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(S_ShowReadme)"
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
+!endif
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -339,8 +348,10 @@ Section "Install"
 
   SetOutPath "$INSTDIR"
   File "xbt-setup.exe"
+!ifdef HAVE_README
   File "README.txt"
   File "LEGGIMI.txt"
+!endif
   File "GPL-2.0.txt"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
