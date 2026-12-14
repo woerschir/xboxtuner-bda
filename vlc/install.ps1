@@ -13,6 +13,11 @@
 param([string]$VlcDir = '', [string]$DemodFirmware = '', [switch]$Uninstall)
 
 $ErrorActionPreference = 'Stop'
+$me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Serve PowerShell come amministratore (clic destro -> Esegui come amministratore): VLC e'' in Program Files.'
+}
+if (Get-Process vlc -ErrorAction SilentlyContinue) { throw 'Chiudere VLC prima di installare o rimuovere il plugin.' }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $known = @{
     '7C5F7CD2675D0C69CAE61BC4F0A442D9A0F7907FDC16FBD4C2CA34AB6C8CB94E' = 2005
