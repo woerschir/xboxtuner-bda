@@ -17,9 +17,13 @@ xbtprobe:
 driver:
 	$(MAKE) -C driver package
 
+vlc:
+	$(MAKE) -C vlc package
+
 clean:
 	rm -rf build
 	$(MAKE) -C tools/xbtprobe clean
 	$(MAKE) -C driver clean
+	$(MAKE) -C vlc clean
 
-.PHONY: test xbtprobe driver clean
+.PHONY: test xbtprobe driver clean vlc

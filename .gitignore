@@ -2,3 +2,6 @@ build/
 tools/xbtprobe/bin/xbtprobe.exe
 driver/build/
 driver/bin/
+vlc/sdk/
+vlc/build/
+vlc/bin/
