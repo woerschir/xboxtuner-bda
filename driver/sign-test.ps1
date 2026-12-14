@@ -35,7 +35,9 @@ function Find-Tool([string]$name, [string]$given) {
     if ($cmd) { return $cmd.Source }
     # 2) tutte le cartelle Windows Kits (WDK/SDK installano in posti diversi
     #    secondo la versione: bin\<versione>\x86, bin\x86, Tools\...)
-    $roots = @("${env:ProgramFiles(x86)}\Windows Kits", "$env:ProgramFiles\Windows Kits") |
+    #    3) la cartella del pacchetto (per esempio i pacchetti NuGet
+    #       Microsoft.Windows.WDK.x64 / Microsoft.Windows.SDK.BuildTools estratti qui)
+    $roots = @("${env:ProgramFiles(x86)}\Windows Kits", "$env:ProgramFiles\Windows Kits", $here) |
         Where-Object { Test-Path $_ }
     $hits = foreach ($r in $roots) {
         Get-ChildItem -Path $r -Recurse -Filter $name -ErrorAction SilentlyContinue
