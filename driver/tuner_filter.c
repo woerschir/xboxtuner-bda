@@ -503,22 +503,68 @@ const KSPIN_MEDIUM xbt_transport_medium = {
 	{ { { STATIC_XBT_MEDIUM_TRANSPORT }, 0, 0 } }
 };
 
+/*
+ * Intersezione dei formati. La documentazione di KSPIN_DESCRIPTOR_EX dice che,
+ * con IntersectHandler NULL, AVStream gestisce da solo solo i range con
+ * specifier KSDATAFORMAT_SPECIFIER_NONE: il range di trasporto BDA usa
+ * KSDATAFORMAT_SPECIFIER_BDA_TRANSPORT, quindi serve un handler esplicito.
+ * Tipo, sottotipo e specifier sono gia' garantiti uguali dal chiamante; il
+ * formato restituito e' il nostro range (stessa disposizione in memoria di
+ * KSDATAFORMAT, seguita da BDA_TRANSPORT_INFO per il trasporto).
+ */
+NTSTATUS xbt_pin_intersect(PVOID ctx, PIRP irp, PKSP_PIN pin, PKSDATARANGE range,
+			   PKSDATARANGE ours, ULONG bufsz, PVOID data, PULONG datasz)
+{
+	ULONG need = ours->FormatSize;
+
+	(void)ctx; (void)irp; (void)range;
+	KLOG("intersezione: pin %lu, sottotipo %08lX, specifier %08lX, buffer %lu/%lu",
+	     pin->PinId, ours->SubFormat.Data1, ours->Specifier.Data1, bufsz, need);
+	*datasz = need;
+	if (bufsz == 0)
+		return STATUS_BUFFER_OVERFLOW;   /* richiesta della sola dimensione */
+	if (bufsz < need)
+		return STATUS_BUFFER_TOO_SMALL;
+	RtlCopyMemory(data, ours, need);
+	((PKSDATAFORMAT)data)->Flags = 0;
+	((PKSDATAFORMAT)data)->Reserved = 0;
+	return STATUS_SUCCESS;
+}
+
+static NTSTATUS tuner_pin_create(PKSPIN pin, PIRP irp)
+{
+	(void)irp;
+	KLOG("tuner: pin %lu creato (%s)", pin->Id, pin->Id ? "transport" : "antenna");
+	return STATUS_SUCCESS;
+}
+
+static NTSTATUS tuner_pin_close(PKSPIN pin, PIRP irp)
+{
+	(void)irp;
+	KLOG("tuner: pin %lu chiuso", pin->Id);
+	return STATUS_SUCCESS;
+}
+
+static const KSPIN_DISPATCH tuner_pin_dispatch = {
+	tuner_pin_create, tuner_pin_close, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+};
+
 #define BDA_PIN_FLAGS (KSPIN_FLAG_DO_NOT_USE_STANDARD_TRANSPORT | \
 		       KSPIN_FLAG_FRAMES_NOT_REQUIRED_FOR_PROCESSING | \
 		       KSPIN_FLAG_FIXED_FORMAT)
 
 #define ANTENNA_PIN { \
-	NULL, &rf_pin_automation, \
+	&tuner_pin_dispatch, &rf_pin_automation, \
 	{ 0, NULL, 0, NULL, SIZEOF_ARRAY(antenna_ranges), antenna_ranges, \
 	  KSPIN_DATAFLOW_IN, KSPIN_COMMUNICATION_BOTH, NULL, NULL, { 0 } }, \
-	BDA_PIN_FLAGS, 1, 0, NULL, NULL }
+	BDA_PIN_FLAGS, 1, 0, NULL, xbt_pin_intersect }
 
 #define TRANSPORT_PIN { \
-	NULL, &demod_pin_automation, \
+	&tuner_pin_dispatch, &demod_pin_automation, \
 	{ 0, NULL, 1, &xbt_transport_medium, SIZEOF_ARRAY(transport_ranges), transport_ranges, \
 	  KSPIN_DATAFLOW_OUT, KSPIN_COMMUNICATION_BOTH, \
 	  &XBT_PINNAME_BDA_TRANSPORT, &XBT_PINNAME_BDA_TRANSPORT, { 0 } }, \
-	BDA_PIN_FLAGS, 1, 1, NULL, NULL }
+	BDA_PIN_FLAGS, 1, 1, NULL, xbt_pin_intersect }
 
 static const KSPIN_DESCRIPTOR_EX initial_pins[] = { ANTENNA_PIN };
 static const KSPIN_DESCRIPTOR_EX template_pins[] = { ANTENNA_PIN, TRANSPORT_PIN };

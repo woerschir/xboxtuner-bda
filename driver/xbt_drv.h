@@ -21,7 +21,7 @@
 #include "../core/mn88472.h"
 #include "../core/tda18250.h"
 
-#define XBT_DRV_VERSION "0.3.0"
+#define XBT_DRV_VERSION "0.3.1"
 
 /* ------------------------------------------------------------------ log */
 void xbt_klog_init(void);
@@ -179,6 +179,8 @@ extern const KSFILTER_DESCRIPTOR xbt_capture_descriptor;
 extern const GUID XBT_KSNODE_BDA_RF_TUNER;
 extern const GUID XBT_KSNODE_BDA_COFDM_DEMODULATOR;
 extern const GUID XBT_PINNAME_BDA_TRANSPORT;
+NTSTATUS xbt_pin_intersect(PVOID ctx, PIRP irp, PKSP_PIN pin, PKSDATARANGE range,
+			   PKSDATARANGE ours, ULONG bufsz, PVOID data, PULONG datasz);
 extern const GUID XBT_KSCATEGORY_BDA_NETWORK_TUNER;
 extern const GUID XBT_KSCATEGORY_BDA_RECEIVER_COMPONENT;
 extern const GUID XBT_MEDIUM_TRANSPORT;

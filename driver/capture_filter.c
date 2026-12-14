@@ -19,6 +19,23 @@ static NTSTATUS cap_pin_create(PKSPIN pin, PIRP irp)
 {
 	(void)irp;
 	pin->Context = xbt_dev_from_ks(KsPinGetDevice(pin));
+	KLOG("capture: pin %lu creato (%s), formato %lu byte", pin->Id,
+	     pin->Id ? "uscita TS" : "ingresso transport",
+	     pin->ConnectionFormat ? pin->ConnectionFormat->FormatSize : 0);
+	return STATUS_SUCCESS;
+}
+
+static NTSTATUS cap_pin_close(PKSPIN pin, PIRP irp)
+{
+	(void)irp;
+	KLOG("capture: pin %lu chiuso", pin->Id);
+	return STATUS_SUCCESS;
+}
+
+static NTSTATUS cap_filter_create(PKSFILTER filter, PIRP irp)
+{
+	(void)filter; (void)irp;
+	KLOG("filtro capture creato");
 	return STATUS_SUCCESS;
 }
 
@@ -49,6 +66,7 @@ static NTSTATUS cap_pin_set_state(PKSPIN pin, KSSTATE to, KSSTATE from)
 {
 	struct xbt_dev *dev = pin->Context;
 
+	KLOG("capture: stato %d -> %d", (int)from, (int)to);
 	if (to == KSSTATE_RUN && from != KSSTATE_RUN)
 		return xbt_dev_stream_start(dev, pin);
 	if (from == KSSTATE_RUN && to != KSSTATE_RUN)
@@ -58,7 +76,7 @@ static NTSTATUS cap_pin_set_state(PKSPIN pin, KSSTATE to, KSSTATE from)
 
 static const KSPIN_DISPATCH cap_out_dispatch = {
 	cap_pin_create,     /* Create */
-	NULL,               /* Close */
+	cap_pin_close,      /* Close */
 	cap_pin_process,    /* Process */
 	NULL,               /* Reset */
 	NULL,               /* SetDataFormat */
@@ -88,23 +106,28 @@ DECLARE_SIMPLE_FRAMING_EX(cap_framing,
 			  KSALLOCATOR_REQUIREMENTF_PREFERENCES_ONLY,
 			  16, 0, XBT_TS_FRAME_SIZE, XBT_TS_FRAME_SIZE);
 
+static const KSPIN_DISPATCH cap_in_dispatch = {
+	cap_pin_create, cap_pin_close, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+};
+
 static const KSPIN_DESCRIPTOR_EX cap_pins[] = {
 	{       /* 0: ingresso dal tuner, collegato via medium */
-		NULL, NULL,
+		&cap_in_dispatch, NULL,
 		{ 0, NULL, 1, &xbt_transport_medium, SIZEOF_ARRAY(ts_in_ranges), ts_in_ranges,
 		  KSPIN_DATAFLOW_IN, KSPIN_COMMUNICATION_BOTH,
 		  &XBT_PINNAME_BDA_TRANSPORT, &XBT_PINNAME_BDA_TRANSPORT, { 0 } },
 		KSPIN_FLAG_DO_NOT_USE_STANDARD_TRANSPORT |
 		KSPIN_FLAG_FRAMES_NOT_REQUIRED_FOR_PROCESSING | KSPIN_FLAG_FIXED_FORMAT,
-		1, 1, NULL, NULL
+		1, 1, NULL, xbt_pin_intersect
 	},
 	{       /* 1: uscita TS */
 		&cap_out_dispatch, NULL,
 		{ 0, NULL, 0, NULL, SIZEOF_ARRAY(ts_out_ranges), ts_out_ranges,
-		  KSPIN_DATAFLOW_OUT, KSPIN_COMMUNICATION_BOTH, NULL, NULL, { 0 } },
+		  KSPIN_DATAFLOW_OUT, KSPIN_COMMUNICATION_BOTH,
+		  &XBT_PINNAME_BDA_TRANSPORT, &XBT_PINNAME_BDA_TRANSPORT, { 0 } },
 		KSPIN_FLAG_DO_NOT_INITIATE_PROCESSING | KSPIN_FLAG_PROCESS_IN_RUN_STATE_ONLY |
 		KSPIN_FLAG_FIXED_FORMAT,
-		1, 1, &cap_framing, NULL
+		1, 1, &cap_framing, xbt_pin_intersect
 	},
 };
 
@@ -116,7 +139,7 @@ static const GUID cap_categories[] = {
 	{ STATIC_XBT_KSCATEGORY_BDA_RECEIVER_COMPONENT },
 };
 
-static const KSFILTER_DISPATCH cap_filter_dispatch = { NULL, NULL, NULL, NULL };
+static const KSFILTER_DISPATCH cap_filter_dispatch = { cap_filter_create, NULL, NULL, NULL };
 
 const KSFILTER_DESCRIPTOR xbt_capture_descriptor = {
 	&cap_filter_dispatch,
