@@ -24,6 +24,11 @@ if ($env:PROCESSOR_ARCHITEW6432) { $arch = $env:PROCESSOR_ARCHITEW6432 }
 if ($arch -ne 'AMD64') {
     throw "Windows $arch rilevato: il driver xboxtuner.sys e' solo x64 (AMD64). Serve una VM Windows x64."
 }
+# Il certificato sta nell'archivio del computer: serve PowerShell da amministratore.
+$me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Avviare PowerShell come amministratore (clic destro -> Esegui come amministratore).'
+}
 
 function Find-Tool([string]$name, [string]$given) {
     if ($given) {
@@ -96,7 +101,9 @@ Write-Host "signtool: $(if ($signtool) { $signtool } else { '(Set-AuthenticodeSi
 
 function Sign-File([string]$file) {
     if ($signtool) {
-        & $signtool sign /v /fd sha256 /sm /s My /sha1 $cert.Thumbprint $file
+        # firma dal file .pfx: evita i problemi di selezione dall'archivio
+        # ("No certificates were found that met all the given criteria")
+        & $signtool sign /v /fd sha256 /f $pfx /p $pfxPass $file
         if ($LASTEXITCODE) { throw "signtool ($file) fallito" }
     } else {
         $r = Set-AuthenticodeSignature -FilePath (Join-Path $here $file) -Certificate $cert `
@@ -110,7 +117,7 @@ function Sign-File([string]$file) {
 }
 
 # 1) certificato di test (riusato se esiste gia')
-$cert = Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.Subject -eq $subject } |
+$cert = Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.Subject -eq $subject -and $_.HasPrivateKey } |
     Select-Object -First 1
 if (-not $cert) {
     Write-Host 'Creo il certificato di test...'
@@ -125,12 +132,26 @@ if (-not $cert) {
 }
 Write-Host "Certificato: $($cert.Thumbprint)"
 
+# copia .pfx temporanea (password casuale) per signtool; cancellata alla fine
+$pfx = Join-Path $env:TEMP 'xboxtuner-test.pfx'
+$pfxPass = [guid]::NewGuid().ToString('N')
+if ($signtool) {
+    try {
+        Export-PfxCertificate -Cert $cert -FilePath $pfx -Force `
+            -Password (ConvertTo-SecureString $pfxPass -AsPlainText -Force) | Out-Null
+    } catch {
+        Write-Warning "Esportazione .pfx non riuscita ($($_.Exception.Message)): uso Set-AuthenticodeSignature."
+        $signtool = $null
+    }
+}
+
 # 2) firma del .sys, poi catalogo (che include l'hash del .sys firmato), poi firma del .cat
 Sign-File xboxtuner.sys
 Remove-Item -ErrorAction SilentlyContinue xboxtuner.cat
 & $inf2cat /driver:$here /os:10_X64 /uselocaltime
 if ($LASTEXITCODE) { throw 'Inf2Cat fallito' }
 Sign-File xboxtuner.cat
+Remove-Item -ErrorAction SilentlyContinue $pfx
 
 Write-Host ''
 Write-Host 'Firma completata. Passi successivi (manuali, vedi README.md):'
