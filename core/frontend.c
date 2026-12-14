@@ -29,7 +29,7 @@ int xbt_fe_tune(struct xbt_frontend *fe, const struct xbt_tune *t)
 	ret = mn88472_check_params(t);
 	if (ret)
 		return ret;
-	ret = tda18250_set_params(fe->tuner, t->delsys, t->freq_hz, t->bw_hz);
+	ret = tda18250_set_params(fe->tuner, t->delsys, t->freq_hz, xbt_tune_bw_hz(t));
 	if (ret) {
 		XBT_LOG(fe->hal, "    sintonia tuner fallita: %d (%s)\n", ret, xbt_strerror(ret));
 		return ret;
@@ -39,6 +39,18 @@ int xbt_fe_tune(struct xbt_frontend *fe, const struct xbt_tune *t)
 		XBT_LOG(fe->hal, "    programmazione demodulatore fallita: %d (%s)\n",
 			ret, xbt_strerror(ret));
 	return ret;
+}
+
+uint32_t xbt_tune_bw_hz(const struct xbt_tune *t)
+{
+	if (t->delsys != XBT_SYS_DVBC)
+		return t->bw_hz;
+	/* dvb-core (dvb_frontend.c, dtv_set_frontend): per SYS_DVBC_ANNEX_A
+	 * bandwidth_hz = mult_frac(symbol_rate, 115, 100). Senza symbol rate si
+	 * usa la tabella 8 MHz, la piu' comune per DVB-C in Europa (6,9 Msym/s). */
+	if (t->symbol_rate == 0)
+		return 8000000u;
+	return (uint32_t)((uint64_t)t->symbol_rate * 115u / 100u);
 }
 
 int xbt_fe_read_status(struct xbt_frontend *fe, enum xbt_delsys delsys,
@@ -96,4 +108,25 @@ int xbt_cnr_millidb(enum xbt_delsys delsys, uint32_t raw, int miso)
 	l2 = ilog2_q16(t2miso ? 16384u : 65536u) - ilog2_q16(raw);
 	mdb = l2 * 30103 / (10 * 65536) + (t2miso ? -6000 : 2000);
 	return mdb <= 0 ? 0 : (int)mdb;
+}
+
+/* mn88472_read_status(), DVB-C: 10*log10(8 * signal / noise). */
+int xbt_cnr_millidb_dvbc(uint32_t signal, uint32_t noise)
+{
+	int64_t l2, mdb;
+
+	if (signal == 0 || noise == 0)
+		return 0;
+	l2 = ((int64_t)3 << 16) + ilog2_q16(signal) - ilog2_q16(noise);
+	mdb = l2 * 30103 / (10 * 65536);
+	return mdb <= 0 ? 0 : (int)mdb;
+}
+
+int xbt_fe_cnr_millidb(enum xbt_delsys delsys, const struct xbt_fe_status *st)
+{
+	if (!st->cnr_valid)
+		return 0;
+	if (delsys == XBT_SYS_DVBC)
+		return xbt_cnr_millidb_dvbc(st->cnr_raw, st->cnr_noise);
+	return xbt_cnr_millidb(delsys, st->cnr_raw, st->cnr_miso);
 }

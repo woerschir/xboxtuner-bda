@@ -65,6 +65,8 @@ void tda18250_setup_xbox(struct tda18250 *t, const xbt_hal *hal)
 	t->if_dvbt_6 = 3950;
 	t->if_dvbt_7 = 4450;
 	t->if_dvbt_8 = 4950;
+	t->if_dvbc_6 = 4950;   /* dib0700_devices.c, xbox_one_attach() */
+	t->if_dvbc_8 = 4950;
 	t->loopthrough = 1;
 }
 
@@ -191,27 +193,63 @@ int tda18250_init(struct tda18250 *t)
 	return wbits(t, R0C_AGC11, 0x80, 0x00);
 }
 
-/* tda18250_set_agc(), rami SYS_DVBT/SYS_DVBT2. */
-static int set_agc(struct tda18250 *t, uint32_t freq, uint32_t bw)
+/* tda18250_set_agc(): rami SYS_DVBT/SYS_DVBT2 e "default" (DVB-C/QAM). */
+static int set_agc(struct tda18250 *t, enum xbt_delsys delsys, uint32_t freq, uint32_t bw)
 {
 	const int low = freq < 320000000u;
-	uint8_t agc2_lo = low ? 20 : 16, agc2_hi = low ? 22 : 18;
-	uint8_t agc3_lo = low ? 5 : 7, agc3_hi = low ? 10 : 12;
-	uint8_t s2d = (bw == 8000000u) ? 0x04 : (low ? 0x04 : 0x02);
+	uint8_t h3h5 = 0x00, agc1, agc2_lo, agc2_hi, agc25, agc3_lo, agc3_hi, s2d, agc25lo, agc14;
 	int ret;
 
+	if (delsys != XBT_SYS_DVBC) {
+		agc1 = 4;
+		agc2_lo = low ? 20 : 16;
+		agc2_hi = low ? 22 : 18;
+		agc25 = 98;
+		agc3_lo = low ? 5 : 7;
+		agc3_hi = low ? 10 : 12;
+		s2d = (bw == 8000000u) ? 0x04 : (low ? 0x04 : 0x02);
+		agc25lo = 0;
+		agc14 = bw == 8000000u ? 0x0c : 0x09;
+	} else {
+		const int bw6 = bw == 6000000u;   /* altrimenti "7.935 and 8 MHz" */
+
+		if (freq < 100000000u && bw6)
+			h3h5 = 0x80;
+		if (bw6) {
+			agc1 = freq < 800000000u ? 6 : 4;
+			if (freq < 600000000u) {
+				agc2_lo = 18; agc2_hi = 22;
+			} else if (freq < 800000000u) {
+				agc2_lo = 16; agc2_hi = 20;
+			} else {
+				agc2_lo = 14; agc2_hi = 16;
+			}
+			s2d = (freq > 172544000u && freq < 320000000u) ? 0x04 : 0x02;
+		} else {
+			agc1 = freq < 100000000u ? 2 : 3;
+			agc2_lo = low ? 16 : 18;
+			agc2_hi = low ? 18 : 20;
+			s2d = (freq > 320000000u && freq < 600000000u) ? 0x02 : 0x04;
+		}
+		agc25 = 90;
+		agc3_lo = 7;
+		agc3_hi = 12;
+		agc25lo = freq < 600000000u ? 0 : 3;
+		agc14 = 0x0c;
+	}
+
 	if ((ret = wbits(t, R1F_RF_BPF, 0x87, 0x06)) ||
-	    (ret = wr(t, R5A_H3H5, 0x00)) ||                     /* solo DVB-C 6 MHz < 100 MHz usa 0x80 */
-	    (ret = wbits(t, R0C_AGC11, 0x07, 4)) ||              /* AGC1 */
+	    (ret = wr(t, R5A_H3H5, h3h5)) ||
+	    (ret = wbits(t, R0C_AGC11, 0x07, agc1)) ||           /* AGC1 */
 	    (ret = wbits(t, R58_AGC2_UP1, 0x1f, (uint8_t)(agc2_hi + 8))) ||
 	    (ret = wbits(t, R13_AGC22, 0x1f, agc2_lo)) ||
 	    (ret = wbits(t, R14_AGC23, 0x1f, agc2_hi)) ||
-	    (ret = wbits(t, R16_AGC25, 0xf8, 98)) ||
+	    (ret = wbits(t, R16_AGC25, 0xf8, agc25)) ||
 	    (ret = wbits(t, R12_AGC21, 0x60, freq > 800000000u ? 0x40 : 0x20)) ||
 	    (ret = wr(t, R17_AGC31, (uint8_t)(agc3_lo << 4 | agc3_hi))) ||
 	    (ret = wbits(t, R20_IR_MIX, 0x06, s2d)) ||
-	    (ret = wbits(t, R16_AGC25, 0x03, 0)) ||
-	    (ret = wbits(t, R0F_AGC14, 0x3f, bw == 8000000u ? 0x0c : 0x09)))
+	    (ret = wbits(t, R16_AGC25, 0x03, agc25lo)) ||
+	    (ret = wbits(t, R0F_AGC14, 0x3f, agc14)))
 		return ret;
 	return XBT_OK;
 }
@@ -265,33 +303,43 @@ static int pll_calc(struct tda18250 *t, uint32_t freq, uint8_t *rdiv, uint8_t *n
 int tda18250_set_params(struct tda18250 *t, enum xbt_delsys delsys,
 			uint32_t freq_hz, uint32_t bw_hz)
 {
-	/* delsys_params[] di tda18250_set_params(): solo le colonne DVB-T 6/7/8. */
+	/* delsys_params[] di tda18250_set_params(): colonne DVB-T 6/7/8 e DVB-C 6/8. */
 	static const uint8_t reg[16] = {
 		0x22, 0x23, 0x24, 0x21, 0x0d, 0x0c, 0x0f, 0x14,
 		0x0e, 0x12, 0x58, 0x59, 0x1a, 0x19, 0x1e, 0x30 };
 	static const uint8_t mask[16] = {
 		0x77, 0xff, 0xff, 0x87, 0xf0, 0x78, 0x07, 0xe0,
 		0x60, 0x0f, 0x60, 0x0f, 0x33, 0x30, 0x80, 0x06 };
-	static const uint8_t val[3][16] = {
+	static const uint8_t val[5][16] = {
 		{ 0x51, 0x03, 0x83, 0x82, 0x40, 0x48, 0x01, 0xe0,     /* DVBT_6 */
 		  0x60, 0x0f, 0x60, 0x05, 0x03, 0x10, 0x00, 0x04 },
 		{ 0x52, 0x03, 0x85, 0x82, 0x40, 0x48, 0x01, 0xe0,     /* DVBT_7 */
 		  0x60, 0x0f, 0x60, 0x05, 0x03, 0x10, 0x00, 0x04 },
 		{ 0x53, 0x03, 0x87, 0x82, 0x40, 0x48, 0x06, 0xe0,     /* DVBT_8 */
 		  0x60, 0x07, 0x60, 0x05, 0x03, 0x10, 0x00, 0x04 },
+		{ 0x32, 0x05, 0x86, 0x82, 0x50, 0x00, 0x06, 0x60,     /* DVBC_6 */
+		  0x40, 0x0e, 0x60, 0x05, 0x33, 0x10, 0x00, 0x04 },
+		{ 0x53, 0x03, 0x88, 0x82, 0x50, 0x00, 0x06, 0x60,     /* DVBC_8 */
+		  0x40, 0x0e, 0x60, 0x05, 0x33, 0x10, 0x00, 0x04 },
 	};
 	uint8_t buf[3], rdiv, ndiv, icp;
 	uint16_t if_khz;
 	uint32_t f_khz;
 	int j, i, ret;
 
-	if (delsys != XBT_SYS_DVBT && delsys != XBT_SYS_DVBT2)
+	if (delsys != XBT_SYS_DVBT && delsys != XBT_SYS_DVBT2 && delsys != XBT_SYS_DVBC)
 		return XBT_EINVAL;
 	if (bw_hz == 0 || bw_hz > 8000000u)
 		return XBT_EINVAL;
 	if (freq_hz < 42000000u || freq_hz > 870000000u)
 		return XBT_EINVAL;
-	if (bw_hz <= 6000000u) {
+	if (delsys == XBT_SYS_DVBC) {
+		if (bw_hz <= 6000000u) {
+			j = 3; if_khz = t->if_dvbc_6;
+		} else {
+			j = 4; if_khz = t->if_dvbc_8;
+		}
+	} else if (bw_hz <= 6000000u) {
 		j = 0; if_khz = t->if_dvbt_6;
 	} else if (bw_hz <= 7000000u) {
 		j = 1; if_khz = t->if_dvbt_7;
@@ -315,7 +363,7 @@ int tda18250_set_params(struct tda18250 *t, enum xbt_delsys delsys,
 	buf[1] = (uint8_t)(f_khz >> 8);
 	buf[2] = (uint8_t)f_khz;
 
-	if ((ret = set_agc(t, freq_hz, bw_hz)) ||
+	if ((ret = set_agc(t, delsys, freq_hz, bw_hz)) ||
 	    (ret = wbits(t, R1A_AGCK, 0x03, 0x01)) ||
 	    (ret = wbits(t, R14_AGC23, 0x40, 0x00)) ||
 	    (ret = xbt_i2c_write_regs(t->hal, t->addr, R27_RF1, buf, 3)) ||

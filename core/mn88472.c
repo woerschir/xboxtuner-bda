@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Panasonic MN88472: init, set_frontend, read_status, sleep (solo DVB-T/T2).
+ * Panasonic MN88472: init, set_frontend, read_status, sleep (DVB-T/T2/C).
  * Vedi mn88472.h per provenienza e licenza della logica.
  */
 #include <string.h>
@@ -28,6 +28,11 @@
 #define R0_FW_CONTROL             0xf5
 #define R0_FW_DATA                0xf6
 #define R0_FW_FLAGS               0xf8
+#define R1_DVBC_QAM_SEARCH        0x00   /* CHSRCHSET_C */
+#define R1_DVBC_ACQ_STAGE         0x84
+#define R1_DVBC_ACQ_STATUS        0x85
+#define R1_DVBC_LOCK_STATUS       0x89
+#define R1_DVBC_SIGNAL_NOISE      0xa1
 #define R1_FECSET3                0xf6
 #define R2_PLL_SETTING_1          0x00
 #define R2_PLL_SETTING_2          0x01
@@ -136,6 +141,17 @@ int mn88472_init(struct mn88472 *d, const uint8_t *fw, size_t fw_len, int *fw_lo
 
 int mn88472_check_params(const struct xbt_tune *t)
 {
+	if (t->delsys == XBT_SYS_DVBC) {
+		/* mn88472_ops.info: symbol_rate_min 1000000, symbol_rate_max 7200000 */
+		if (t->symbol_rate && (t->symbol_rate < 1000000u || t->symbol_rate > 7200000u))
+			return XBT_EINVAL;
+		switch (t->qam) {
+		case 0: case 16: case 32: case 64: case 128: case 256:
+			return XBT_OK;
+		default:
+			return XBT_EINVAL;
+		}
+	}
 	if (t->delsys != XBT_SYS_DVBT && t->delsys != XBT_SYS_DVBT2)
 		return XBT_EINVAL;
 	switch (t->bw_hz) {
@@ -155,7 +171,8 @@ int mn88472_set_frontend(struct mn88472 *d, const struct xbt_tune *t, uint32_t i
 		{ 0xe5, 0x99, 0x9a, 0x1b, 0xa9, 0x1b, 0xa9 },   /* 5 MHz */
 	};
 	const int t2 = t->delsys == XBT_SYS_DVBT2;
-	uint8_t bw_val, buf[3], v;
+	const int c = t->delsys == XBT_SYS_DVBC;
+	uint8_t bw_val, buf[3], v, sys_val;
 	uint32_t nco;
 	int ret, i;
 
@@ -164,13 +181,15 @@ int mn88472_set_frontend(struct mn88472 *d, const struct xbt_tune *t, uint32_t i
 	ret = mn88472_check_params(t);
 	if (ret)
 		return ret;
-	bw_val = (uint8_t)(t->bw_hz == 8000000 ? 0 : t->bw_hz == 7000000 ? 1 :
+	/* DVB-C: coefficienti e valore 8 MHz come [THOR] (upstream non li scrive) */
+	bw_val = (uint8_t)(c || t->bw_hz == 8000000 ? 0 : t->bw_hz == 7000000 ? 1 :
 			   t->bw_hz == 6000000 ? 2 : 3);
+	sys_val = c ? 0x04 : t2 ? 0x03 : 0x02;   /* MN88472_SET_SYSTEM_DVBC/T2/T */
 
 	if ((ret = wr(d, B2, R2_PLL_SETTING_1, 0x66)) ||
 	    (ret = wr(d, B2, R2_PLL_SETTING_2, 0x00)) ||
 	    (ret = wr(d, B2, R2_PLL_CONTROL, 0x01)) ||
-	    (ret = wr(d, B2, R2_DELIVERY_SYSTEM, t2 ? 0x03 : 0x02)) ||
+	    (ret = wr(d, B2, R2_DELIVERY_SYSTEM, sys_val)) ||
 	    (ret = wr(d, B2, R2_BANDWIDTH, bw_val)))
 		return ret;
 
@@ -187,15 +206,33 @@ int mn88472_set_frontend(struct mn88472 *d, const struct xbt_tune *t, uint32_t i
 		if ((ret = wr(d, B2, (uint8_t)(R2_BW_COEFF + i), bw_coeff[bw_val][i])))
 			return ret;
 
+	/* Valori per sistema da mn88472_set_frontend() (upstream = [THOR]):
+	 *            AGCREF  IMPSET  FDAGCSET  TGAINSET
+	 *   DVB-T     0x00    0x1f     0x0a      0x48
+	 *   DVB-T2    0xf6    0x01     0x09      0x46
+	 *   DVB-C     0x00    0x17     0x09      0x48                         */
 	if ((ret = wr(d, B0, R0_DVBT_FILTER_2,
-		      (!t2 && t->bw_hz == 7000000) ? 0x10 : 0x00)) ||
+		      (!t2 && !c && t->bw_hz == 7000000) ? 0x10 : 0x00)) ||
 	    (ret = wr(d, B0, R0_AGC_REFERENCE, t2 ? 0xf6 : 0x00)) ||
-	    (ret = wr(d, B0, R0_IMPSET, t2 ? 0x01 : 0x1f)) ||
-	    (ret = wr(d, B0, R0_FDAGCSET, t2 ? 0x09 : 0x0a)) ||
+	    (ret = wr(d, B0, R0_IMPSET, c ? 0x17 : t2 ? 0x01 : 0x1f)) ||
+	    (ret = wr(d, B0, R0_FDAGCSET, (t2 || c) ? 0x09 : 0x0a)) ||
 	    (ret = wr(d, B0, R0_TGAINSET, t2 ? 0x46 : 0x48)))
 		return ret;
 
-	if (!t2) {
+	if (c) {
+		/* [THOR]: CHSRCHSET_C (banco 1, 0x00), campo 0x0f sostituito per
+		 * intero cosi' una nuova sintonia puo' tornare alla ricerca automatica.
+		 * Valori MN88472_SET_QAM*: 16=0x0c 32=0x0b 64=0x08 128=0x0a 256=0x09 auto=0x00 */
+		uint8_t q = t->qam == 16 ? 0x0c : t->qam == 32 ? 0x0b : t->qam == 64 ? 0x08 :
+			    t->qam == 128 ? 0x0a : t->qam == 256 ? 0x09 : 0x00;
+
+		ret = rd(d, B1, R1_DVBC_QAM_SEARCH, &v);
+		if (ret)
+			return ret;
+		if ((uint8_t)((v & ~0x0f) | q) != v &&
+		    (ret = wr(d, B1, R1_DVBC_QAM_SEARCH, (uint8_t)((v & ~0x0f) | q))))
+			return ret;
+	} else if (!t2) {
 		/* Modo e intervallo di guardia sempre in ricerca automatica. */
 		if ((ret = wr(d, B0, R0_DVBT_SEARCH_TIMEOUT_2, 0x26)) ||
 		    (ret = wr(d, B0, R0_DVBT_MODE, 0xba)) ||
@@ -262,6 +299,28 @@ int mn88472_read_status(struct mn88472 *d, enum xbt_delsys delsys, struct xbt_fe
 			st->status = XBT_FE_HAS_SIGNAL | XBT_FE_HAS_CARRIER | XBT_FE_HAS_VITERBI;
 		else if ((v & 0x0f) >= 0x07)
 			st->status = XBT_FE_HAS_SIGNAL | XBT_FE_HAS_CARRIER;
+	} else if (delsys == XBT_SYS_DVBC) {
+		/* [THOR]: errore QAM (0x85 bit 6) o VQLOCK assente (0x89 bit 0)
+		 * invalidano lo stadio; aggancio con stadio 0x84 = 8 o 9.
+		 * (upstream: solo stadio 0x84 >= 8) */
+		ret = rd(d, B1, R1_DVBC_ACQ_STATUS, &v);
+		if (ret)
+			return ret;
+		if (!(v & 0x40)) {
+			ret = rd(d, B1, R1_DVBC_LOCK_STATUS, &v);
+			if (ret)
+				return ret;
+			if (v & 0x01) {
+				ret = rd(d, B1, R1_DVBC_ACQ_STAGE, &v);
+				if (ret)
+					return ret;
+				st->raw_stage = v;
+				if ((v & 0x0f) == 0x08 || (v & 0x0f) == 0x09)
+					st->status = XBT_FE_HAS_SIGNAL | XBT_FE_HAS_CARRIER |
+						     XBT_FE_HAS_VITERBI | XBT_FE_HAS_SYNC |
+						     XBT_FE_HAS_LOCK;
+			}
+		}
 	} else {
 		return XBT_EINVAL;
 	}
@@ -282,6 +341,13 @@ int mn88472_read_status(struct mn88472 *d, enum xbt_delsys delsys, struct xbt_fe
 			if (ret)
 				return ret;
 			st->cnr_raw = (uint32_t)buf[0] << 8 | buf[1];
+		} else if (delsys == XBT_SYS_DVBC) {
+			/* banco 1, 0xA1..0xA4: segnale (16 bit), rumore (16 bit) */
+			ret = xbt_i2c_read_regs(d->hal, B1, R1_DVBC_SIGNAL_NOISE, buf, 4);
+			if (ret)
+				return ret;
+			st->cnr_raw = (uint32_t)buf[0] << 8 | buf[1];
+			st->cnr_noise = (uint32_t)buf[2] << 8 | buf[3];
 		} else {
 			for (i = 0; i < 3; i++)
 				if ((ret = rd(d, B2, (uint8_t)(R2_DVBT2_CNR_FLAGS + i), &buf[i])))

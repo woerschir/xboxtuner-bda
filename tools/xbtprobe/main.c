@@ -354,6 +354,7 @@ static int tune_wait(uint32_t freq_hz, enum xbt_delsys d, uint32_t plp,
 	ULONGLONG t0;
 	int ret;
 
+	memset(&t, 0, sizeof(t));
 	t.delsys = d;
 	t.freq_hz = freq_hz;
 	t.bw_hz = 8000000;

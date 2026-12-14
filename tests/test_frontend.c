@@ -123,7 +123,7 @@ static void test_mn88472(void)
 	uint8_t fw[2005];
 	size_t i;
 	int loaded = 0;
-	struct xbt_tune t = { XBT_SYS_DVBT, 482000000, 8000000, XBT_PLP_AUTO };
+	struct xbt_tune t = { XBT_SYS_DVBT, 482000000, 8000000, XBT_PLP_AUTO, 0, 0 };
 
 	for (i = 0; i < sizeof(fw); i++)
 		fw[i] = (uint8_t)(i * 7 + 3);
@@ -221,7 +221,56 @@ static void test_mn88472(void)
 		CHECK(mn88472_read_status(&d, XBT_SYS_DVBT2, &st) == 0 && st.status == 0x07, "T2 FEC senza lock");
 		s.regs[0x1C][0x92] = 0x4D;
 		CHECK(mn88472_read_status(&d, XBT_SYS_DVBT2, &st) == 0 && st.status == 0, "T2 P1 give-up");
+
+		/* DVB-C ([THOR]): stato 0x85 senza errore QAM, VQLOCK 0x89 bit0, stadio 0x84 = 8/9 */
+		s.regs[0x1A][0x85] = 0x00; s.regs[0x1A][0x89] = 0x01; s.regs[0x1A][0x84] = 0x08;
+		s.regs[0x1A][0xA1] = 0x10; s.regs[0x1A][0xA2] = 0x00;   /* segnale 0x1000 */
+		s.regs[0x1A][0xA3] = 0x01; s.regs[0x1A][0xA4] = 0x00;   /* rumore  0x0100 */
+		CHECK(mn88472_read_status(&d, XBT_SYS_DVBC, &st) == 0 && (st.status & XBT_FE_HAS_LOCK), "lock C");
+		CHECK(st.cnr_valid && st.cnr_raw == 0x1000 && st.cnr_noise == 0x100, "CNR C grezzo");
+		/* 10*log10(8 * 16) = 21.07 dB */
+		CHECK(abs(xbt_fe_cnr_millidb(XBT_SYS_DVBC, &st) - 21072) < 3, "CNR C %d",
+		      xbt_fe_cnr_millidb(XBT_SYS_DVBC, &st));
+		CHECK(abs(xbt_cnr_millidb_dvbc(1000, 1000) - 9031) < 3, "CNR C 10*log10(8)");
+		s.regs[0x1A][0x84] = 0x09;
+		CHECK(mn88472_read_status(&d, XBT_SYS_DVBC, &st) == 0 && (st.status & XBT_FE_HAS_LOCK), "lock C stadio 9");
+		s.regs[0x1A][0x84] = 0x0A;
+		CHECK(mn88472_read_status(&d, XBT_SYS_DVBC, &st) == 0 && st.status == 0, "C stadio 0x0A non e' lock");
+		s.regs[0x1A][0x84] = 0x08; s.regs[0x1A][0x89] = 0x00;
+		CHECK(mn88472_read_status(&d, XBT_SYS_DVBC, &st) == 0 && st.status == 0, "C senza VQLOCK");
+		s.regs[0x1A][0x89] = 0x01; s.regs[0x1A][0x85] = 0x40;
+		CHECK(mn88472_read_status(&d, XBT_SYS_DVBC, &st) == 0 && st.status == 0, "C errore QAM");
 	}
+
+	/* DVB-C: QAM 256, poi di nuovo automatica */
+	t.delsys = XBT_SYS_DVBC;
+	t.freq_hz = 306000000;
+	t.bw_hz = 0;
+	t.symbol_rate = 6900000;
+	t.qam = 256;
+	s.regs[0x1A][0x00] = 0x30;   /* bit fuori dal campo 0x0f da preservare */
+	s.nw = 0;
+	CHECK(mn88472_set_frontend(&d, &t, 4950000) == 0, "set_frontend C");
+	CHECK(last_write(&s, 0x1C, 0x03) == 0x04 && last_write(&s, 0x1C, 0x04) == 0x00, "sistema C, banda 8");
+	CHECK(last_write(&s, 0x1C, 0x13) == 0x8F && last_write(&s, 0x1C, 0x19) == 0xEE, "coefficienti 8 MHz (C)");
+	CHECK(last_write(&s, 0x18, 0xB4) == 0x00 && last_write(&s, 0x18, 0xCD) == 0x17 &&
+	      last_write(&s, 0x18, 0xD4) == 0x09 && last_write(&s, 0x18, 0xD6) == 0x48, "AGC C");
+	CHECK(s.regs[0x1A][0x00] == 0x39, "QAM 256 = 0x09 nel campo 0x0f: 0x%02X", s.regs[0x1A][0x00]);
+	CHECK(last_write(&s, 0x18, 0x00) == -1 && last_write(&s, 0x1C, 0x2B) == -1, "niente registri T/T2");
+	CHECK(s.w[s.nw - 1].addr == 0x1C && s.w[s.nw - 1].reg == 0xF8, "reset FSM per ultimo (C)");
+	t.qam = 0;
+	CHECK(mn88472_set_frontend(&d, &t, 4950000) == 0 && s.regs[0x1A][0x00] == 0x30, "QAM automatica");
+	t.symbol_rate = 8000000;
+	CHECK(mn88472_set_frontend(&d, &t, 4950000) == XBT_EINVAL, "symbol rate 8 Msym rifiutato");
+	t.symbol_rate = 6900000;
+	t.qam = 48;
+	CHECK(mn88472_set_frontend(&d, &t, 4950000) == XBT_EINVAL, "QAM 48 rifiutata");
+	t.qam = 0;
+	CHECK(xbt_tune_bw_hz(&t) == 7935000, "6.9 Msym -> 7.935 MHz");
+	t.symbol_rate = 5000000;
+	CHECK(xbt_tune_bw_hz(&t) == 5750000, "5 Msym -> 5.75 MHz");
+	t.symbol_rate = 0;
+	CHECK(xbt_tune_bw_hz(&t) == 8000000, "symbol rate ignoto -> 8 MHz");
 	CHECK(mn88472_sleep(&d) == 0 && last_write(&s, 0x1C, 0x05) == 0x3E && !d.active, "sleep");
 }
 
@@ -274,6 +323,23 @@ static void test_tda18250(void)
 	CHECK(last_write(&s, 0x60, 0x26) == -1, "IF non riscritta");
 
 	CHECK(tda18250_set_params(&t, XBT_SYS_DVBT, 900000000, 8000000) == XBT_EINVAL, "fuori gamma");
+
+	/* DVB-C 306 MHz, 6.9 Msym/s -> 7.935 MHz -> tabella DVBC_8 */
+	s.nw = 0;
+	CHECK(tda18250_set_params(&t, XBT_SYS_DVBC, 306000000, 7935000) == 0, "set_params C");
+	CHECK(s.regs[0x60][0x24] == 0x88 && (s.regs[0x60][0x22] & 0x77) == 0x53 &&
+	      (s.regs[0x60][0x0D] & 0xF0) == 0x50, "tabella DVBC_8");
+	CHECK(s.regs[0x60][0x26] == 99, "IF C 4950 kHz");
+	CHECK((s.regs[0x60][0x0C] & 7) == 3, "AGC1 C 8 MHz >= 100 MHz = 3");
+	CHECK((s.regs[0x60][0x13] & 0x1F) == 16 && (s.regs[0x60][0x14] & 0x1F) == 18, "AGC2 C < 320 MHz");
+	CHECK(s.regs[0x60][0x17] == 0x7C, "AGC3 C = 7/12");
+	CHECK((s.regs[0x60][0x16] & 0xF8) == (90 & 0xF8) && (s.regs[0x60][0x16] & 3) == 0, "AGC25 C");
+	CHECK((s.regs[0x60][0x20] & 0x06) == 0x04 && (s.regs[0x60][0x0F] & 0x3F) == 0x0C, "S2D e AGC14 C");
+	CHECK(last_write(&s, 0x60, 0x5A) == 0x00, "H3H5 = 0");
+	/* DVB-C 6 MHz sotto 100 MHz: H3H5 = 0x80, tabella DVBC_6, AGC1 = 6 */
+	CHECK(tda18250_set_params(&t, XBT_SYS_DVBC, 90000000, 6000000) == 0, "set_params C 6 MHz");
+	CHECK(last_write(&s, 0x60, 0x5A) == 0x80 && s.regs[0x60][0x24] == 0x86 &&
+	      (s.regs[0x60][0x0C] & 7) == 6, "C 6 MHz < 100 MHz");
 
 	s.irq_never = 1;
 	CHECK(tda18250_set_params(&t, XBT_SYS_DVBT, 482000000, 8000000) == XBT_ETIMEDOUT, "timeout IRQ");

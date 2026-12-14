@@ -6,7 +6,7 @@
  *   set_frontend:          mn88472_set_frontend() -> tuner set_params -> get_if -> registri demod
  *   read_status:           mn88472_read_status()
  *
- * Solo DVB-T e DVB-T2: DVB-C e' supportato dai chip ma fuori dallo scopo attuale.
+ * DVB-T, DVB-T2 e DVB-C (Annex A). DVB-C non e' ancora stato provato su hardware.
  */
 #ifndef XBT_FRONTEND_H
 #define XBT_FRONTEND_H
@@ -16,6 +16,7 @@
 enum xbt_delsys {
 	XBT_SYS_DVBT  = 1,
 	XBT_SYS_DVBT2 = 2,
+	XBT_SYS_DVBC  = 3,   /* DVB-C Annex A (SYS_DVBC_ANNEX_A) */
 };
 
 /* Come NO_STREAM_ID_FILTER (~0U) di dvb-core: PLP automatico (il primo). */
@@ -26,6 +27,14 @@ struct xbt_tune {
 	uint32_t freq_hz;
 	uint32_t bw_hz;      /* 5, 6, 7 o 8 MHz */
 	uint32_t plp_id;     /* solo DVB-T2: 0..255 o XBT_PLP_AUTO */
+	/*
+	 * Solo DVB-C. Il demodulatore riconosce da solo il symbol rate: serve
+	 * solo per scegliere la tabella del tuner (6 o 8 MHz), come dvb-core che
+	 * calcola bandwidth_hz = symbol_rate * 1.15 (roll-off Annex A).
+	 * 0 = sconosciuto (tabella 8 MHz). bw_hz e' ignorato.
+	 */
+	uint32_t symbol_rate;   /* simboli/s, 1000000..7200000 o 0 */
+	uint16_t qam;           /* 16, 32, 64, 128, 256 o 0 = ricerca automatica */
 };
 
 /* Stessi bit di enum fe_status (include/uapi/linux/dvb/frontend.h). */
@@ -45,6 +54,7 @@ struct xbt_fe_status {
 	int cnr_valid;
 	uint32_t cnr_raw;         /* valore grezzo del monitor CNR */
 	int cnr_miso;             /* solo DVB-T2: 1 = MISO */
+	uint32_t cnr_noise;       /* solo DVB-C: cnr_raw = segnale, cnr_noise = rumore */
 
 	int per_valid;
 	uint32_t block_errors;    /* conteggi dell'ultima finestra (non cumulati) */
@@ -71,5 +81,11 @@ int xbt_fe_sleep(struct xbt_frontend *fe);
 
 /* Formula CNR del driver Linux, in millesimi di dB (0 se non calcolabile). */
 int xbt_cnr_millidb(enum xbt_delsys delsys, uint32_t raw, int miso);
+/* DVB-C: 10*log10(8 * segnale / rumore) dB, in millesimi di dB. */
+int xbt_cnr_millidb_dvbc(uint32_t signal, uint32_t noise);
+/* CNR da una lettura di stato, per qualunque sistema (0 se non valido). */
+int xbt_fe_cnr_millidb(enum xbt_delsys delsys, const struct xbt_fe_status *st);
+/* Banda per il tuner: bw_hz per DVB-T/T2, symbol_rate*1.15 per DVB-C. */
+uint32_t xbt_tune_bw_hz(const struct xbt_tune *t);
 
 #endif /* XBT_FRONTEND_H */

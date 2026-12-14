@@ -7,6 +7,7 @@
  * la finestra Qt di VLC 3.0 (modules/gui/qt/components/open_panels.cpp,
  * CaptureOpenPanel::updateMRL, caso DTV_DEVICE) genera
  *     dvb-t://frequency=<Hz>:bandwidth=<MHz>   oppure   dvb-t2://...
+ *     dvb-c://frequency=<Hz>:modulation=<QAM|16QAM..256QAM>:srate=<baud>
  * e VLC cerca un modulo "access" con quel nome (src/input/access.c,
  * module_need(..., strict=true)). I candidati sono ordinati per punteggio
  * (src/modules/bank.c, module_list_cap): questo modulo ha punteggio 10, il
@@ -16,6 +17,7 @@
  * Indirizzi accettati:
  *     dvb-t://frequency=610000000:bandwidth=8
  *     dvb-t2://frequency=626000000:bandwidth=8:plp-id=0
+ *     dvb-c://frequency=346000000:modulation=256QAM:srate=6900000
  *     xbt://610            (MHz, sistema automatico)
  */
 #define MODULE_STRING "xboxtuner"
@@ -48,7 +50,7 @@ int poll(struct pollfd *, unsigned, int);   /* solo dichiarata: vlc_poll non e' 
 #include "../core/tda18250.h"
 #include "../core/sha256.h"
 
-#define XBT_VLC_VERSION "0.2.0"
+#define XBT_VLC_VERSION "0.3.0"
 
 /*
  * Letture USB: 32 trasferimenti da 56 KB sempre in coda (circa 1,8 MB, oltre
@@ -62,6 +64,7 @@ int poll(struct pollfd *, unsigned, int);   /* solo dichiarata: vlc_poll non e' 
 #define PTS_DELAY_MIN   1000           /* ms: cache minima consigliata per la TV */
 #define LOCK_TIMEOUT_T   2500          /* ms, verificati in Fase 1 */
 #define LOCK_TIMEOUT_T2  4000
+#define LOCK_TIMEOUT_C   3000          /* ipotesi: DVB-C non provato su hardware */
 
 static int  Open(vlc_object_t *);
 static void Close(vlc_object_t *);
@@ -70,10 +73,11 @@ static void Close(vlc_object_t *);
 #define FWDIR_LONGTEXT N_("Cartella con dvb-usb-dib0700-1.20.fw e dvb-demod-mn88472-02.fw. " \
 	"Vuota: la cartella del plugin.")
 #define SYS_TEXT N_("Sistema di trasmissione")
-#define SYS_LONGTEXT N_("auto: prova quello scelto nella finestra, poi l'altro (DVB-T/DVB-T2).")
+#define SYS_LONGTEXT N_("auto: prova quello scelto nella finestra, poi l'altro (DVB-T/DVB-T2). " \
+	"DVB-C: solo se scelto nella finestra (dvb-c://) o qui.")
 
-static const char *const sys_values[] = { "auto", "dvb-t", "dvb-t2" };
-static const char *const sys_names[] = { N_("Automatico"), "DVB-T", "DVB-T2" };
+static const char *const sys_values[] = { "auto", "dvb-t", "dvb-t2", "dvb-c" };
+static const char *const sys_names[] = { N_("Automatico"), "DVB-T", "DVB-T2", "DVB-C" };
 
 vlc_module_begin()
 	set_shortname(N_("Xbox One TV Tuner"))
@@ -82,7 +86,8 @@ vlc_module_begin()
 	set_subcategory(SUBCAT_INPUT_ACCESS)
 	set_capability("access", 10)
 	set_callbacks(Open, Close)
-	add_shortcut("xbt", "dvb-t", "dvb-t2", "terrestrial", "dvb", "dtv", "tv", "dvbt")
+	add_shortcut("xbt", "dvb-t", "dvb-t2", "dvb-c", "terrestrial", "cable", "dvb", "dtv", "tv",
+		     "dvbt", "dvbc")
 	add_directory("xbt-fw-dir", NULL, FWDIR_TEXT, FWDIR_LONGTEXT, true)
 	add_string("xbt-system", "auto", SYS_TEXT, SYS_LONGTEXT, false)
 		change_string_list(sys_values, sys_names)
@@ -288,26 +293,47 @@ static int device_up(stream_t *access, access_sys_t *sys)
 	return 0;
 }
 
-static int tune_wait(stream_t *access, access_sys_t *sys, uint32_t freq_hz, uint32_t bw_hz,
-		     enum xbt_delsys d, uint32_t plp)
+static const char *delsys_name(enum xbt_delsys d)
+{
+	return d == XBT_SYS_DVBT ? "DVB-T" : d == XBT_SYS_DVBT2 ? "DVB-T2" :
+	       d == XBT_SYS_DVBC ? "DVB-C" : "?";
+}
+
+struct tune_req {
+	uint64_t freq_hz;
+	unsigned bw_mhz;
+	uint32_t plp;
+	uint32_t srate;   /* DVB-C, baud; 0 = non indicato */
+	unsigned qam;     /* DVB-C: 0 = automatico, 16..256 */
+};
+
+static int tune_wait(stream_t *access, access_sys_t *sys, const struct tune_req *q,
+		     enum xbt_delsys d)
 {
 	struct xbt_tune t;
 	mtime_t t0, limit;
+	int ms;
 
+	memset(&t, 0, sizeof(t));
 	t.delsys = d;
-	t.freq_hz = freq_hz;
-	t.bw_hz = bw_hz;
-	t.plp_id = plp;
+	t.freq_hz = (uint32_t)q->freq_hz;
+	t.bw_hz = q->bw_mhz * 1000000u;
+	t.plp_id = q->plp;
+	if (d == XBT_SYS_DVBC) {
+		t.symbol_rate = q->srate;
+		t.qam = (uint16_t)q->qam;
+	}
 	if (xbt_fe_tune(&sys->fe, &t))
 		return -1;
 	t0 = mdate();
-	limit = t0 + (d == XBT_SYS_DVBT ? LOCK_TIMEOUT_T : LOCK_TIMEOUT_T2) * INT64_C(1000);
+	ms = d == XBT_SYS_DVBT ? LOCK_TIMEOUT_T : d == XBT_SYS_DVBC ? LOCK_TIMEOUT_C : LOCK_TIMEOUT_T2;
+	limit = t0 + ms * INT64_C(1000);
 	for (;;) {
 		if (xbt_fe_read_status(&sys->fe, d, &sys->st))
 			return -1;
 		if (sys->st.status & XBT_FE_HAS_LOCK) {
 			msg_Info(access, "agganciato in %s in %"PRId64" ms",
-				 d == XBT_SYS_DVBT ? "DVB-T" : "DVB-T2", (mdate() - t0) / 1000);
+				 delsys_name(d), (mdate() - t0) / 1000);
 			return 1;
 		}
 		if (mdate() >= limit)
@@ -318,13 +344,32 @@ static int tune_wait(stream_t *access, access_sys_t *sys, uint32_t freq_hz, uint
 
 /* ------------------------------------------------------- parametri MRL */
 
-static void parse_location(const char *loc, uint64_t *freq_hz, unsigned *bw_mhz, uint32_t *plp)
+/* modulation= della finestra Qt di VLC 3.0: "QAM" (automatico), "16QAM".."256QAM".
+ * Accetta anche "QAM256" e "auto". Restituisce 0 = automatico, -1 = non valido. */
+static int parse_qam(const char *v, size_t len)
+{
+	char buf[16];
+	unsigned n;
+
+	if (len >= sizeof(buf))
+		return -1;
+	memcpy(buf, v, len);
+	buf[len] = 0;
+	if (!strcasecmp(buf, "QAM") || !strcasecmp(buf, "auto") || !strcasecmp(buf, "QAM/AUTO"))
+		return 0;
+	n = (unsigned)strtoul(buf + (!strncasecmp(buf, "QAM", 3) ? 3 : 0), NULL, 10);
+	if (n == 16 || n == 32 || n == 64 || n == 128 || n == 256)
+		return (int)n;
+	return -1;
+}
+
+static void parse_location(stream_t *access, const char *loc, struct tune_req *q)
 {
 	const char *p = loc;
 
 	/* xbt://610  -> MHz */
 	if (*p >= '0' && *p <= '9' && !strchr(p, '=')) {
-		*freq_hz = (uint64_t)(strtod(p, NULL) * 1e6 + 0.5);
+		q->freq_hz = (uint64_t)(strtod(p, NULL) * 1e6 + 0.5);
 		return;
 	}
 	while (*p) {
@@ -333,13 +378,22 @@ static void parse_location(const char *loc, uint64_t *freq_hz, unsigned *bw_mhz,
 		p += strspn(p, ":;");
 		len = strcspn(p, ":;");
 		if (!strncmp(p, "frequency=", 10))
-			*freq_hz = strtoull(p + 10, NULL, 10);
+			q->freq_hz = strtoull(p + 10, NULL, 10);
 		else if (!strncmp(p, "bandwidth=", 10))
-			*bw_mhz = (unsigned)strtoul(p + 10, NULL, 10);
+			q->bw_mhz = (unsigned)strtoul(p + 10, NULL, 10);
 		else if (!strncmp(p, "plp-id=", 7))
-			*plp = (uint32_t)strtoul(p + 7, NULL, 10);
+			q->plp = (uint32_t)strtoul(p + 7, NULL, 10);
 		else if (!strncmp(p, "plp=", 4))
-			*plp = (uint32_t)strtoul(p + 4, NULL, 10);
+			q->plp = (uint32_t)strtoul(p + 4, NULL, 10);
+		else if (!strncmp(p, "srate=", 6))
+			q->srate = (uint32_t)strtoul(p + 6, NULL, 10);
+		else if (!strncmp(p, "modulation=", 11)) {
+			int m = parse_qam(p + 11, len - 11);
+			if (m < 0)
+				msg_Warn(access, "modulazione \"%.*s\" non riconosciuta: automatica",
+					 (int)(len - 11), p + 11);
+			q->qam = m < 0 ? 0 : (unsigned)m;
+		}
 		p += len;
 	}
 }
@@ -467,8 +521,7 @@ static int Control(stream_t *access, int query, va_list args)
 		*quality = 0.0;
 		if (sys->st.cnr_valid) {
 			/* stessa scala del driver BDA: 10 dB -> 0.2, 30 dB -> 1.0 */
-			double db = xbt_cnr_millidb(sys->delsys, sys->st.cnr_raw,
-						    sys->st.cnr_miso) / 1000.0;
+			double db = xbt_fe_cnr_millidb(sys->delsys, &sys->st) / 1000.0;
 			*quality = db <= 10.0 ? 0.2 : db >= 30.0 ? 1.0 : 0.2 + (db - 10.0) * 0.04;
 		}
 		if (!(sys->st.status & XBT_FE_HAS_LOCK))
@@ -517,21 +570,25 @@ static int Open(vlc_object_t *obj)
 {
 	stream_t *access = (stream_t *)obj;
 	access_sys_t *sys;
-	uint64_t freq_hz = 0;
-	unsigned bw_mhz = 8;
-	uint32_t plp = XBT_PLP_AUTO;
+	struct tune_req q = { 0, 8, XBT_PLP_AUTO, 0, 0 };
 	enum xbt_delsys order[2];
+	int cable;
 	char *sysopt;
 	DWORD werr;
 	int rc, i, locked = 0;
 
-	parse_location(access->psz_location ? access->psz_location : "", &freq_hz, &bw_mhz, &plp);
-	if (freq_hz < 42000000 || freq_hz > 1002000000) {
-		msg_Dbg(access, "frequenza %"PRIu64" Hz fuori gamma: lascio fare ad altri moduli", freq_hz);
+	parse_location(access, access->psz_location ? access->psz_location : "", &q);
+	if (q.freq_hz < 42000000 || q.freq_hz > 1002000000) {
+		msg_Dbg(access, "frequenza %"PRIu64" Hz fuori gamma: lascio fare ad altri moduli", q.freq_hz);
 		return VLC_EGENERIC;
 	}
-	if (bw_mhz < 5 || bw_mhz > 8)
-		bw_mhz = 8;
+	if (q.bw_mhz < 5 || q.bw_mhz > 8)
+		q.bw_mhz = 8;
+	/* mn88472_ops.info (Linux): 1..7,2 Msym/s. 0 = non indicato (tabella 8 MHz). */
+	if (q.srate && (q.srate < 1000000u || q.srate > 7200000u)) {
+		msg_Warn(access, "symbol rate %u fuori gamma (1-7,2 Msym/s): ignorato", q.srate);
+		q.srate = 0;
+	}
 
 	sys = calloc(1, sizeof(*sys));
 	if (!sys)
@@ -569,9 +626,18 @@ static int Open(vlc_object_t *obj)
 		goto error;
 	}
 
-	/* Ordine dei sistemi: quello scelto nella finestra, poi l'altro (salvo opzione). */
+	/* Ordine dei sistemi: quello scelto nella finestra, poi l'altro (salvo opzione).
+	 * Il cavo non viene mai provato in automatico dopo il terrestre (e viceversa):
+	 * l'ingresso d'antenna e' lo stesso, ma i parametri non hanno senso incrociati. */
 	sysopt = var_InheritString(access, "xbt-system");
-	if (sysopt && !strcmp(sysopt, "dvb-t")) {
+	cable = access->psz_name && (!strcasecmp(access->psz_name, "dvb-c") ||
+				     !strcasecmp(access->psz_name, "cable") ||
+				     !strcasecmp(access->psz_name, "dvbc"));
+	if (sysopt && !strcmp(sysopt, "dvb-c")) {
+		order[0] = XBT_SYS_DVBC; order[1] = 0;
+	} else if (cable) {
+		order[0] = XBT_SYS_DVBC; order[1] = 0;
+	} else if (sysopt && !strcmp(sysopt, "dvb-t")) {
 		order[0] = XBT_SYS_DVBT; order[1] = 0;
 	} else if (sysopt && !strcmp(sysopt, "dvb-t2")) {
 		order[0] = XBT_SYS_DVBT2; order[1] = 0;
@@ -583,9 +649,14 @@ static int Open(vlc_object_t *obj)
 	free(sysopt);
 
 	for (i = 0; i < 2 && order[i] && !locked; i++) {
-		msg_Dbg(access, "sintonia %"PRIu64" Hz, %u MHz, %s", freq_hz, bw_mhz,
-			order[i] == XBT_SYS_DVBT ? "DVB-T" : "DVB-T2");
-		rc = tune_wait(access, sys, (uint32_t)freq_hz, bw_mhz * 1000000u, order[i], plp);
+		if (order[i] == XBT_SYS_DVBC)
+			msg_Dbg(access, "sintonia %"PRIu64" Hz, DVB-C, %u baud, QAM %s", q.freq_hz,
+				q.srate, q.qam ? (q.qam == 16 ? "16" : q.qam == 32 ? "32" :
+				q.qam == 64 ? "64" : q.qam == 128 ? "128" : "256") : "auto");
+		else
+			msg_Dbg(access, "sintonia %"PRIu64" Hz, %u MHz, %s", q.freq_hz, q.bw_mhz,
+				delsys_name(order[i]));
+		rc = tune_wait(access, sys, &q, order[i]);
 		if (rc < 0) {
 			msg_Err(access, "errore di comunicazione durante la sintonia");
 			goto error;
@@ -596,10 +667,17 @@ static int Open(vlc_object_t *obj)
 		}
 	}
 	if (!locked) {
-		msg_Err(access, "nessun segnale agganciato a %"PRIu64" kHz", freq_hz / 1000);
-		vlc_dialog_display_error(access, _("Xbox One TV Tuner"),
-			_("Nessun segnale a %"PRIu64" kHz (%u MHz).\n"
-			  "Controllare frequenza, banda e antenna."), freq_hz / 1000, bw_mhz);
+		msg_Err(access, "nessun segnale agganciato a %"PRIu64" kHz", q.freq_hz / 1000);
+		if (order[0] == XBT_SYS_DVBC)
+			vlc_dialog_display_error(access, _("Xbox One TV Tuner"),
+				_("Nessun segnale DVB-C a %"PRIu64" kHz (%u baud).\n"
+				  "Controllare frequenza, symbol rate, modulazione e cavo.\n"
+				  "Nota: il DVB-C di questo plugin non e' ancora stato provato "
+				  "su hardware."), q.freq_hz / 1000, q.srate);
+		else
+			vlc_dialog_display_error(access, _("Xbox One TV Tuner"),
+				_("Nessun segnale a %"PRIu64" kHz (%u MHz).\n"
+				  "Controllare frequenza, banda e antenna."), q.freq_hz / 1000, q.bw_mhz);
 		goto error;
 	}
 

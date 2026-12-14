@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * Panasonic MN88472 (DVB-T/T2/C), sottoinsieme DVB-T/T2.
+ * Panasonic MN88472 (DVB-T/T2/C). DVB-C non ancora provato su hardware.
  *
  * Porting della logica di drivers/media/dvb-frontends/mn88472.c
  * (Antti Palosaari, GPL-2.0-or-later). Riferimento comportamentale: la

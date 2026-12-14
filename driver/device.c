@@ -420,7 +420,7 @@ static void do_tune(struct xbt_dev *dev)
 		order[1] = XBT_SYS_DVBT;
 	}
 	for (i = 0; i < 2; i++) {
-		struct xbt_tune t;
+		struct xbt_tune t = { 0 };
 		ULONG waited = 0, limit;
 
 		t.delsys = order[i];

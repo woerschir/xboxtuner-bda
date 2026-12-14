@@ -22,7 +22,7 @@ Permettere ad applicazioni BDA (DVBViewer, ProgDVB, MediaPortal e al grafo BDA s
 | Driver kernel BDA | 🚧 `driver/` 0.3.0: AVStream + BDA (filtri tuner e capture), USB con URB WDM, auto DVB-T/T2. Compila con mingw-w64 senza warning; **⚠️ mai eseguito**: primo test su VM con test-signing ([driver/README.md](driver/README.md), [ADR-0001](docs/adr/0001-kernel-bda-mingw-wdm.md)) |
 | DVB-T | supportato dal codice Linux |
 | DVB-T2 | supportato dal codice Linux, con problemi riportati sul campo; in BDA è il punto più incerto |
-| DVB-C | supportato dal codice Linux; fuori dall'ambito iniziale |
+| DVB-C | supportato dal codice Linux; implementato nel nucleo e nel plugin VLC 0.3.0 (**⚠️ mai provato su hardware**); non esposto dal driver BDA |
 
 ## Documenti
 | File | Contenuto |
