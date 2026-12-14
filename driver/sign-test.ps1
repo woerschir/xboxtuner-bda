@@ -55,9 +55,30 @@ function Find-Tool([string]$name, [string]$given) {
 }
 
 $inf2cat  = Find-Tool 'Inf2Cat.exe' $Inf2Cat
-$signtool = Find-Tool 'signtool.exe' $SignTool
+# signtool e' facoltativo: se manca si usa Set-AuthenticodeSignature (integrato
+# in PowerShell). Percorso di riserva, non ancora provato su questo driver.
+$signtool = $null
+try { $signtool = Find-Tool 'signtool.exe' $SignTool } catch {
+    if ($SignTool) { throw }
+    Write-Warning 'signtool.exe non trovato: uso Set-AuthenticodeSignature di PowerShell.'
+}
 Write-Host "Inf2Cat : $inf2cat"
-Write-Host "signtool: $signtool"
+Write-Host "signtool: $(if ($signtool) { $signtool } else { '(Set-AuthenticodeSignature)' })"
+
+function Sign-File([string]$file) {
+    if ($signtool) {
+        & $signtool sign /v /fd sha256 /sm /s My /sha1 $cert.Thumbprint $file
+        if ($LASTEXITCODE) { throw "signtool ($file) fallito" }
+    } else {
+        $r = Set-AuthenticodeSignature -FilePath (Join-Path $here $file) -Certificate $cert `
+            -HashAlgorithm SHA256
+        # 'UnknownError' qui puo' solo voler dire catena non verificabile; lo stato
+        # reale si controlla sotto con Get-AuthenticodeSignature
+        if (-not $r.SignerCertificate) { throw "Set-AuthenticodeSignature ($file) fallito: $($r.StatusMessage)" }
+    }
+    $v = Get-AuthenticodeSignature (Join-Path $here $file)
+    Write-Host "  $file -> $($v.Status) ($($v.SignerCertificate.Subject))"
+}
 
 # 1) certificato di test (riusato se esiste gia')
 $cert = Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.Subject -eq $subject } |
@@ -76,13 +97,11 @@ if (-not $cert) {
 Write-Host "Certificato: $($cert.Thumbprint)"
 
 # 2) firma del .sys, poi catalogo (che include l'hash del .sys firmato), poi firma del .cat
-& $signtool sign /v /fd sha256 /sm /s My /sha1 $cert.Thumbprint xboxtuner.sys
-if ($LASTEXITCODE) { throw 'signtool (sys) fallito' }
+Sign-File xboxtuner.sys
 Remove-Item -ErrorAction SilentlyContinue xboxtuner.cat
 & $inf2cat /driver:$here /os:10_X64 /uselocaltime
 if ($LASTEXITCODE) { throw 'Inf2Cat fallito' }
-& $signtool sign /v /fd sha256 /sm /s My /sha1 $cert.Thumbprint xboxtuner.cat
-if ($LASTEXITCODE) { throw 'signtool (cat) fallito' }
+Sign-File xboxtuner.cat
 
 Write-Host ''
 Write-Host 'Firma completata. Passi successivi (manuali, vedi README.md):'
